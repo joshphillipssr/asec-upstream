@@ -27,6 +27,11 @@ import (
 	"github.com/Autumn-27/norma/transcript"
 )
 
+// BuildVersion is the backend application version, injected from cmd/asec at
+// startup (which in turn gets it from -ldflags "-X main.version=<tag>").
+// Defaults to "dev" for local builds. Exposed to the frontend via GET /api/health.
+var BuildVersion = "dev"
+
 // Server exposes the ASEC backend over a JSON HTTP API for the shadcn/ui
 // frontend.
 type Server struct {
@@ -741,7 +746,7 @@ func (s *Server) Handler() http.Handler {
 // --- handlers ---
 
 func (s *Server) health(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, 200, map[string]any{"ok": true, "service": "asec"})
+	writeJSON(w, 200, map[string]any{"ok": true, "service": "asec", "version": BuildVersion})
 }
 
 func (s *Server) stats(w http.ResponseWriter, r *http.Request) {
