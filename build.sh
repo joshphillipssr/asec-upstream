@@ -4,7 +4,7 @@
 # 可选环境变量：
 #   ASEC_TARGET_OS=linux             目标系统，默认当前系统
 #   ASEC_TARGET_ARCH=amd64           目标架构，默认当前架构
-#   ASEC_BUILD_VERSION=v0.3.0        构建版本，默认取 git describe
+#   ASEC_BUILD_VERSION=0.3.3         构建版本，默认使用当前应用版本
 #   ASEC_OUTPUT=/path/to/asec       输出路径
 #   ASEC_SKIP_NPM_CI=1               跳过 npm ci，复用现有依赖
 #   ASEC_GOSUMDB=sum.golang.org      Go checksum database
@@ -24,13 +24,7 @@ ASEC_GOSUMDB="${ASEC_GOSUMDB:-sum.golang.org}"
 ASEC_TARGET_OS="${ASEC_TARGET_OS:-$(GOSUMDB="$ASEC_GOSUMDB" go env GOOS)}"
 ASEC_TARGET_ARCH="${ASEC_TARGET_ARCH:-$(GOSUMDB="$ASEC_GOSUMDB" go env GOARCH)}"
 
-if [ -z "${ASEC_BUILD_VERSION:-}" ]; then
-  if command -v git >/dev/null 2>&1 && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-    ASEC_BUILD_VERSION="$(git describe --tags --always --dirty)"
-  else
-    ASEC_BUILD_VERSION="dev"
-  fi
-fi
+ASEC_BUILD_VERSION="${ASEC_BUILD_VERSION:-0.3.3}"
 
 ASEC_BINARY_NAME="asec"
 [ "$ASEC_TARGET_OS" = "windows" ] && ASEC_BINARY_NAME="asec.exe"
