@@ -1,59 +1,244 @@
 #!/usr/bin/env bash
-# ASEC 单二进制构建脚本：静态导出前端并嵌入 Go 二进制。
+# ASEC cross-platform release builder.
 #
-# 可选环境变量：
-#   ASEC_TARGET_OS=linux             目标系统，默认当前系统
-#   ASEC_TARGET_ARCH=amd64           目标架构，默认当前架构
-#   ASEC_BUILD_VERSION=0.3.3         构建版本，默认使用当前应用版本
-#   ASEC_OUTPUT=/path/to/asec       输出路径
-#   ASEC_SKIP_NPM_CI=1               跳过 npm ci，复用现有依赖
-#   ASEC_GOSUMDB=sum.golang.org      Go checksum database
+# The default mode builds one target and embeds the already-exported frontend.
+# `./build.sh --release` builds and packages all supported desktop/server targets.
+#
+# Environment variables:
+#   ASEC_TARGET_OS=linux             One target OS in single-target mode.
+#   ASEC_TARGET_ARCH=amd64           One target arch in single-target mode.
+#   ASEC_TARGETS=linux/amd64,...     Comma-separated targets for multi-target mode.
+#   ASEC_BUILD_VERSION=0.3.3        Version embedded in the binary and archive name.
+#   ASEC_OUTPUT=/path/to/asec       Explicit binary path in single-target mode.
+#   ASEC_OUTPUT_DIR=dist             Directory for default binary paths.
+#   ASEC_PACKAGE=1                   Create a zip archive for each target.
+#   ASEC_PACKAGE_DIR=dist            Directory for release archives.
+#   ASEC_COMPRESS=auto               UPX mode: auto, required, or 0/off.
+#   ASEC_UPX_ARGS="--best --lzma"    Arguments passed to UPX.
+#   ASEC_SKIP_FRONTEND=1             Reuse server/webui/dist (for CI artifact builds).
+#   ASEC_SKIP_NPM_CI=1               Skip npm ci while rebuilding the frontend.
+#   ASEC_GOSUMDB=sum.golang.org      Go checksum database.
 set -euo pipefail
 
 cd "$(cd "$(dirname "$0")" && pwd)"
 
 info() { printf '\033[36m[*]\033[0m %s\n' "$*"; }
 ok() { printf '\033[32m[+]\033[0m %s\n' "$*"; }
+warn() { printf '\033[33m[!]\033[0m %s\n' "$*" >&2; }
 die() { printf '\033[31m[x]\033[0m %s\n' "$*" >&2; exit 1; }
 
+usage() {
+  cat <<'EOF'
+用法：
+  ./build.sh                         编译当前系统当前架构
+  ./build.sh --target linux/amd64   编译一个指定目标
+  ./build.sh --release               编译并打包全部支持的目标
+
+选项：
+  --release              构建 Linux、macOS、Windows 的 amd64/arm64 目标并生成 zip
+  --target OS/ARCH       设置单个目标，例如 windows/amd64
+  --no-compress          不使用 UPX，仅保留 Go linker 压缩
+  --help                 显示帮助
+
+多目标列表可通过 ASEC_TARGETS 覆盖，例如：
+  ASEC_TARGETS=linux/amd64,windows/amd64 ./build.sh --release
+EOF
+}
+
+RELEASE_TARGETS_DEFAULT="linux/amd64,linux/arm64,darwin/amd64,darwin/arm64,windows/amd64"
+ASEC_RELEASE="${ASEC_RELEASE:-0}"
+ASEC_COMPRESS="${ASEC_COMPRESS:-auto}"
+ASEC_PACKAGE="${ASEC_PACKAGE:-0}"
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --release)
+      ASEC_RELEASE=1
+      ASEC_PACKAGE=1
+      shift
+      ;;
+    --target)
+      [ "$#" -ge 2 ] || die "--target 需要 OS/ARCH 参数"
+      target_arg="$2"
+      case "$target_arg" in
+        */*)
+          ASEC_TARGET_OS="${target_arg%%/*}"
+          ASEC_TARGET_ARCH="${target_arg##*/}"
+          ASEC_TARGETS="$target_arg"
+          ;;
+        *) die "目标必须是 OS/ARCH，例如 linux/amd64" ;;
+      esac
+      shift 2
+      ;;
+    --no-compress)
+      ASEC_COMPRESS=0
+      shift
+      ;;
+    --help|-h)
+      usage
+      exit 0
+      ;;
+    *) die "未知参数：$1（使用 --help 查看用法）" ;;
+  esac
+done
+
 command -v go >/dev/null 2>&1 || die "未检测到 Go（项目需要 Go 1.26 或更高版本）"
-command -v npm >/dev/null 2>&1 || die "未检测到 npm（前端静态构建需要 Node.js/npm）"
-command -v rsync >/dev/null 2>&1 || die "未检测到 rsync"
 
 ASEC_GOSUMDB="${ASEC_GOSUMDB:-sum.golang.org}"
-ASEC_TARGET_OS="${ASEC_TARGET_OS:-$(GOSUMDB="$ASEC_GOSUMDB" go env GOOS)}"
-ASEC_TARGET_ARCH="${ASEC_TARGET_ARCH:-$(GOSUMDB="$ASEC_GOSUMDB" go env GOARCH)}"
-
 ASEC_BUILD_VERSION="${ASEC_BUILD_VERSION:-0.3.3}"
+# Release tags are commonly passed as v0.3.3; keep the binary version consistent.
+ASEC_BUILD_VERSION="${ASEC_BUILD_VERSION#v}"
+ASEC_OUTPUT_DIR="${ASEC_OUTPUT_DIR:-dist}"
+ASEC_PACKAGE_DIR="${ASEC_PACKAGE_DIR:-$ASEC_OUTPUT_DIR}"
+ASEC_UPX_ARGS="${ASEC_UPX_ARGS:---best --lzma}"
 
-ASEC_BINARY_NAME="asec"
-[ "$ASEC_TARGET_OS" = "windows" ] && ASEC_BINARY_NAME="asec.exe"
-ASEC_OUTPUT="${ASEC_OUTPUT:-dist/asec-${ASEC_TARGET_OS}-${ASEC_TARGET_ARCH}/${ASEC_BINARY_NAME}}"
-
-info "构建前端静态资源"
-if [ "${ASEC_SKIP_NPM_CI:-0}" != "1" ]; then
-  (cd web && npm ci)
+if [ "${ASEC_RELEASE}" = "1" ]; then
+  ASEC_TARGETS="${ASEC_TARGETS:-$RELEASE_TARGETS_DEFAULT}"
+else
+  ASEC_TARGET_OS="${ASEC_TARGET_OS:-$(GOSUMDB="$ASEC_GOSUMDB" go env GOOS)}"
+  ASEC_TARGET_ARCH="${ASEC_TARGET_ARCH:-$(GOSUMDB="$ASEC_GOSUMDB" go env GOARCH)}"
+  ASEC_TARGETS="${ASEC_TARGETS:-${ASEC_TARGET_OS}/${ASEC_TARGET_ARCH}}"
 fi
-(cd web && npm run build:static)
 
-info "同步前端资源到 server/webui/dist"
-mkdir -p server/webui/dist
-rsync -a --delete web/out/ server/webui/dist/
+if [ "${ASEC_SKIP_FRONTEND:-0}" = "1" ]; then
+  [ -d server/webui/dist ] || die "ASEC_SKIP_FRONTEND=1 但 server/webui/dist 不存在"
+else
+  command -v npm >/dev/null 2>&1 || die "未检测到 npm（前端静态构建需要 Node.js/npm）"
+  command -v rsync >/dev/null 2>&1 || die "未检测到 rsync"
+  info "构建前端静态资源"
+  if [ "${ASEC_SKIP_NPM_CI:-0}" != "1" ]; then
+    (cd web && npm ci)
+  fi
+  (cd web && npm run build:static)
+  info "同步前端资源到 server/webui/dist"
+  mkdir -p server/webui/dist
+  rsync -a --delete web/out/ server/webui/dist/
+fi
 
-info "编译 ${ASEC_TARGET_OS}/${ASEC_TARGET_ARCH}，版本 ${ASEC_BUILD_VERSION}"
-mkdir -p "$(dirname "$ASEC_OUTPUT")"
-GOSUMDB="$ASEC_GOSUMDB" \
-CGO_ENABLED=0 \
-GOOS="$ASEC_TARGET_OS" \
-GOARCH="$ASEC_TARGET_ARCH" \
-go build \
-  -tags embedui \
-  -trimpath \
-  -ldflags "-s -w -X main.version=${ASEC_BUILD_VERSION}" \
-  -o "$ASEC_OUTPUT" \
-  ./cmd/asec
+compress_binary() {
+  binary="$1"
+  goos="$2"
+  case "$ASEC_COMPRESS" in
+    0|off|false|none)
+      info "跳过 UPX：$binary"
+      return 0
+      ;;
+    auto|required|true|1) ;;
+    *) die "ASEC_COMPRESS 必须是 auto、required 或 0/off" ;;
+  esac
 
-ok "编译完成：$ASEC_OUTPUT"
-if command -v file >/dev/null 2>&1; then
-  file "$ASEC_OUTPUT"
+  if ! command -v upx >/dev/null 2>&1; then
+    if [ "$ASEC_COMPRESS" = "required" ]; then
+      die "ASEC_COMPRESS=required 但未检测到 upx"
+    fi
+    warn "未检测到 upx，保留 linker 压缩结果：$binary"
+    return 0
+  fi
+
+  before=$(wc -c < "$binary" | tr -d ' ')
+  upx_args="$ASEC_UPX_ARGS"
+  [ "$goos" = "darwin" ] && upx_args="$upx_args --force-macos"
+  # shellcheck disable=SC2086
+  if ! upx $upx_args -- "$binary"; then
+    if [ "$ASEC_COMPRESS" = "required" ]; then
+      die "UPX 压缩失败：$binary"
+    fi
+    warn "UPX 不支持该目标格式，保留未压缩二进制：$binary"
+    return 0
+  fi
+  after=$(wc -c < "$binary" | tr -d ' ')
+  ok "UPX 压缩完成：$binary (${before} -> ${after} bytes)"
+}
+
+package_binary() {
+  binary="$1"
+  goos="$2"
+  goarch="$3"
+  package_name="asec-${ASEC_BUILD_VERSION}-${goos}-${goarch}"
+  package_root="${ASEC_PACKAGE_DIR}/${package_name}"
+  archive="${ASEC_PACKAGE_DIR}/${package_name}.zip"
+
+  command -v zip >/dev/null 2>&1 || die "打包需要 zip"
+  rm -rf "$package_root" "$archive"
+  mkdir -p "$package_root"
+  cp "$binary" "$package_root/"
+  cp -R skills "$package_root/"
+  cp config.example.json "$package_root/"
+  if [ -f README.md ]; then cp README.md "$package_root/"; fi
+  (cd "$ASEC_PACKAGE_DIR" && zip -q -r -9 "$(basename "$archive")" "$(basename "$package_root")")
+  rm -rf "$package_root"
+  ok "Release 压缩包：$archive"
+}
+
+build_target() {
+  target="$1"
+  case "$target" in
+    */*) ;;
+    *) die "无效目标：$target（必须是 OS/ARCH）" ;;
+  esac
+  goos="${target%%/*}"
+  goarch="${target##*/}"
+  case "$goos" in
+    linux|darwin|windows) ;;
+    *) die "不支持的系统：$goos（支持 linux、darwin、windows）" ;;
+  esac
+
+  binary_name="asec"
+  [ "$goos" = "windows" ] && binary_name="asec.exe"
+  if [ -n "${ASEC_OUTPUT:-}" ] && [ "$ASEC_RELEASE" != "1" ]; then
+    output="$ASEC_OUTPUT"
+  else
+    output="${ASEC_OUTPUT_DIR}/asec-${goos}-${goarch}/${binary_name}"
+  fi
+  mkdir -p "$(dirname "$output")"
+
+  info "编译 ${goos}/${goarch}，版本 ${ASEC_BUILD_VERSION}"
+  GOSUMDB="$ASEC_GOSUMDB" \
+  CGO_ENABLED=0 \
+  GOOS="$goos" \
+  GOARCH="$goarch" \
+  go build \
+    -tags embedui \
+    -trimpath \
+    -ldflags "-s -w -buildid= -X main.version=${ASEC_BUILD_VERSION}" \
+    -o "$output" \
+    ./cmd/asec
+
+  compress_binary "$output" "$goos"
+  if command -v file >/dev/null 2>&1; then file "$output"; fi
+  if [ "$ASEC_PACKAGE" = "1" ]; then package_binary "$output" "$goos" "$goarch"; fi
+  ok "编译完成：$output"
+}
+
+write_checksums() {
+  [ "$ASEC_PACKAGE" = "1" ] || return 0
+  checksum_file="$ASEC_PACKAGE_DIR/SHA256SUMS"
+  if command -v sha256sum >/dev/null 2>&1; then
+    (cd "$ASEC_PACKAGE_DIR" && for archive in *.zip; do sha256sum "$archive"; done > "$(basename "$checksum_file")")
+  elif command -v shasum >/dev/null 2>&1; then
+    (cd "$ASEC_PACKAGE_DIR" && for archive in *.zip; do shasum -a 256 "$archive"; done > "$(basename "$checksum_file")")
+  else
+    warn "未检测到 sha256sum 或 shasum，跳过 SHA256SUMS"
+    return 0
+  fi
+  ok "校验文件：$checksum_file"
+}
+
+mkdir -p "$ASEC_OUTPUT_DIR"
+if [ "$ASEC_PACKAGE" = "1" ]; then mkdir -p "$ASEC_PACKAGE_DIR"; fi
+
+old_ifs="$IFS"
+IFS=','
+read -r -a targets <<< "$ASEC_TARGETS"
+IFS="$old_ifs"
+[ "${#targets[@]}" -gt 0 ] || die "ASEC_TARGETS 不能为空"
+for target in "${targets[@]}"; do
+  target="${target//[[:space:]]/}"
+  [ -n "$target" ] || continue
+  build_target "$target"
+done
+
+if [ "$ASEC_PACKAGE" = "1" ]; then
+  write_checksums
+  info "Release 包已生成于：$ASEC_PACKAGE_DIR"
 fi
