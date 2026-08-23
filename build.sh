@@ -8,7 +8,7 @@
 #   ASEC_TARGET_OS=linux             One target OS in single-target mode.
 #   ASEC_TARGET_ARCH=amd64           One target arch in single-target mode.
 #   ASEC_TARGETS=linux/amd64,...     Comma-separated targets for multi-target mode.
-#   ASEC_BUILD_VERSION=0.3.3        Version embedded in the binary and archive name.
+#   ASEC_BUILD_VERSION=v0.3.3        Version embedded in the binary and archive name.
 #   ASEC_OUTPUT=/path/to/asec       Explicit binary path in single-target mode.
 #   ASEC_OUTPUT_DIR=dist             Directory for default binary paths.
 #   ASEC_PACKAGE=1                   Create a zip archive for each target.
@@ -90,7 +90,13 @@ done
 command -v go >/dev/null 2>&1 || die "未检测到 Go（项目需要 Go 1.26 或更高版本）"
 
 ASEC_GOSUMDB="${ASEC_GOSUMDB:-sum.golang.org}"
-ASEC_BUILD_VERSION="${ASEC_BUILD_VERSION:-0.3.3}"
+if [ -z "${ASEC_BUILD_VERSION:-}" ]; then
+  if command -v git >/dev/null 2>&1 && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    ASEC_BUILD_VERSION="$(git describe --tags --always --dirty)"
+  else
+    ASEC_BUILD_VERSION="dev"
+  fi
+fi
 # Release tags are commonly passed as v0.3.3; keep the binary version consistent.
 ASEC_BUILD_VERSION="${ASEC_BUILD_VERSION#v}"
 ASEC_OUTPUT_DIR="${ASEC_OUTPUT_DIR:-dist}"
