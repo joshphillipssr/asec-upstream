@@ -8,6 +8,7 @@ import (
 
 	"github.com/JoshSr-AI/aegis-secops-console/db"
 	"github.com/JoshSr-AI/aegis-secops-console/intercept"
+	"github.com/JoshSr-AI/aegis-secops-console/sidequestion"
 	"github.com/Autumn-27/norma/agentcore"
 	"github.com/Autumn-27/norma/harness"
 	"github.com/Autumn-27/norma/llm"
@@ -127,6 +128,9 @@ func captureRunSession(ctx context.Context, s *agentcore.Session, input string, 
 			}
 		case harness.KindResult:
 			if ev.Terminal != nil {
+				if ev.Terminal.Reason != harness.ReasonAbortedStreaming {
+					sidequestion.Finish(ctx, ev.Terminal.Messages)
+				}
 				finalText = ev.Terminal.Text
 				reason = ev.Terminal.Reason
 				// the buffered tail text usually equals Terminal.Text (final answer);
