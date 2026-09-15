@@ -8,6 +8,7 @@ import (
 
 	"github.com/JoshSr-AI/aegis-secops-console/db"
 	"github.com/JoshSr-AI/aegis-secops-console/guard"
+	"github.com/JoshSr-AI/aegis-secops-console/intercept"
 	"github.com/Autumn-27/norma/agentcore"
 	"github.com/Autumn-27/norma/llm"
 	"github.com/Autumn-27/norma/permission"
@@ -106,6 +107,7 @@ func (c *ChatAgent) Chat(ctx context.Context, agentKey, sessionID, message strin
 	// Isolates file writes across conversations, mirroring how workers use i<intentID>/.
 	sessionWorkDir := filepath.Join(c.workDir, "sessions", sessionID)
 	_ = os.MkdirAll(sessionWorkDir, 0o755)
+	ctx = intercept.WithReviewContext(ctx, sessionWorkDir, "", nil)
 
 	// Pure assistant: DefaultTools as the base; AugmentTools layers in the key's
 	// visible skills/MCP and lets the DB tools table filter/override. DefaultTools
