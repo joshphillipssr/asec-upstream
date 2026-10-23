@@ -10,11 +10,7 @@ rem
 rem It does exactly one thing: run asec.exe and, once the process exits, decide by exit code whether to relaunch it.
 rem
 rem   0      user stopped normally -> exit the loop
-rem   75     program requested a restart -> rerun immediately ("one-click update" or "rollback" was clicked in the web UI)
 rem   other  crash             -> rerun after backoff (1->2->4... up to 60 seconds)
-rem
-rem Download, SHA256 verification, and the swap are NOT done here; asec does all of them itself at startup
-rem (the selfupdate package). The script stays dumb; see the notes at the top of start.sh.
 
 setlocal enabledelayedexpansion
 cd /d "%~dp0"
@@ -25,7 +21,6 @@ if not exist "%BIN%" (
 	exit /b 1
 )
 
-set "RESTART_CODE=75"
 set "MAX_DELAY=60"
 set /a delay=1
 
@@ -36,13 +31,6 @@ set "code=!ERRORLEVEL!"
 if "!code!"=="0" (
 	echo [asec] exited normally
 	exit /b 0
-)
-
-if "!code!"=="%RESTART_CODE%" (
-	rem Update/rollback is ready: after the rerun, asec completes the swap at startup.
-	echo [asec] restart requested (applying new version)...
-	set /a delay=1
-	goto loop
 )
 
 echo [asec] abnormal exit ^(code=!code!^), restarting in !delay!s 1>&2
