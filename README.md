@@ -233,8 +233,8 @@ CGO_ENABLED=0 go build -tags embedui -o asec ./cmd/asec
 }
 ```
 
-**LLM**: `export ANTHROPIC_API_KEY=sk-...` (or `OPENAI_API_KEY`); you can also fill it in on the UI's "LLM Configuration" page.
-Optional: `ASEC_LLM_PROVIDER` / `ASEC_LLM_MODEL` / `ASEC_LLM_BASE_URL` / `ASEC_LLM_PROXY`.
+**LLM**: `export ANTHROPIC_API_KEY=sk-...` (or `OPENAI_API_KEY`); you can also fill it in on the UI's "LLM Configuration" page — which can add a local Ollama server as a keyless provider (format "Ollama", base URL default `http://127.0.0.1:11434/v1`, models loaded from the server).
+Optional: `ASEC_LLM_PROVIDER` (anthropic | openai | openai-responses | ollama) / `ASEC_LLM_MODEL` / `ASEC_LLM_BASE_URL` / `ASEC_LLM_PROXY`.
 
 **Concurrency**: the number of work agents per task is configured in "System Settings" (default 3).
 
