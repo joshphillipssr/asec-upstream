@@ -15,7 +15,14 @@ services:
     restart: unless-stopped
 
   asec:
-    image: autumn27/asec:${ASEC_TAG:-latest}
+    # Built from this checkout. The previous reference was a third-party
+    # namespace whose repository is gone: whoever controls that name could
+    # publish the tag this file would pull.
+    build:
+      context: .
+      args:
+        ASEC_VERSION: ${ASEC_VERSION:-dev}
+    image: asec:local
     depends_on:
       postgres:
         condition: service_healthy
