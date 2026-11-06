@@ -6,6 +6,10 @@ server/webui/dist
 /asec
 data
 keys
+backups
+.env
+config.json
+jwt.key
 *.db
 transcripts
 bench/kv
