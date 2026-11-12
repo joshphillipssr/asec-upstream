@@ -36,6 +36,8 @@ services:
       ASEC_LLM_PROXY: ${ASEC_LLM_PROXY:-}
       ASEC_JWT_KEY_DIR: /app/keys
       ASEC_TRUSTED_PROXIES: ${ASEC_TRUSTED_PROXIES:-}
+      # Untrusted-output boundary: on by default (empty = on); ASEC_UNTRUSTED_BOUNDARY=0 in .env
+      # disables it. Cost: about 154 bytes per tool result plus one system note.
       ASEC_UNTRUSTED_BOUNDARY: ${ASEC_UNTRUSTED_BOUNDARY:-}
       ASEC_UPDATE_CHECK: ${ASEC_UPDATE_CHECK:-}
     ports:
