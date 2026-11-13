@@ -46,6 +46,7 @@ func TestNewAppliesSecretScrubOption(t *testing.T) {
 	if dsn := os.Getenv("ASEC_PG_DSN"); dsn != "" {
 		t.Setenv("ASEC_PG_DSN", dsn)
 	}
+	t.Setenv("ASEC_SECRET_KEY", os.Getenv("ASEC_SECRET_KEY"))
 	t.Setenv("ANTHROPIC_API_KEY", "scrub-probe")
 	t.Setenv("OPENAI_API_KEY", "scrub-probe")
 
