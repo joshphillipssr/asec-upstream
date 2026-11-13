@@ -3,8 +3,8 @@ package server
 import "os"
 
 // secretEnv lists the credentials read from the environment only at startup:
-// ASEC_PG_DSN by NewManager, the API keys by agent.FromEnv inside New.
-var secretEnv = []string{"ASEC_PG_DSN", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"}
+// ASEC_PG_DSN and ASEC_SECRET_KEY by NewManager, the API keys by agent.FromEnv inside New.
+var secretEnv = []string{"ASEC_PG_DSN", "ASEC_SECRET_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"}
 
 // ScrubSecretEnv removes secretEnv from the process environment once startup has
 // read it. Child processes (agent shells, custom tools, MCP stdio servers) copy
