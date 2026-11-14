@@ -8,7 +8,7 @@
 #   ASEC_TARGET_OS=linux             One target OS in single-target mode.
 #   ASEC_TARGET_ARCH=amd64           One target arch in single-target mode.
 #   ASEC_TARGETS=linux/amd64,...     Comma-separated targets for multi-target mode.
-#   ASEC_BUILD_VERSION=v0.3.3        Version embedded in the binary and archive name.
+#   ASEC_BUILD_VERSION=vX.Y.Z        Version embedded in the binary and archive name.
 #   ASEC_OUTPUT=/path/to/asec       Explicit binary path in single-target mode.
 #   ASEC_OUTPUT_DIR=dist             Directory for default binary paths.
 #   ASEC_PACKAGE=1                   Create a zip archive for each target.
@@ -97,7 +97,7 @@ if [ -z "${ASEC_BUILD_VERSION:-}" ]; then
     ASEC_BUILD_VERSION="dev"
   fi
 fi
-# Release tags are commonly passed as v0.3.3; keep the binary version consistent.
+# Release tags are commonly passed with a v prefix; keep the binary version consistent.
 ASEC_BUILD_VERSION="${ASEC_BUILD_VERSION#v}"
 ASEC_OUTPUT_DIR="${ASEC_OUTPUT_DIR:-dist}"
 ASEC_PACKAGE_DIR="${ASEC_PACKAGE_DIR:-$ASEC_OUTPUT_DIR}"
