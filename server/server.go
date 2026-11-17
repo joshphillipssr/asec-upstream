@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/JoshSr-AI/aegis-secops-console/agent"
+	"github.com/JoshSr-AI/aegis-secops-console/archivestore"
 	"github.com/JoshSr-AI/aegis-secops-console/db"
 	"github.com/JoshSr-AI/aegis-secops-console/egress"
 	"github.com/JoshSr-AI/aegis-secops-console/intercept"
@@ -127,9 +128,11 @@ type Server struct {
 
 	// Cold task archives run through one persistent FIFO worker. The buffered wake
 	// channel coalesces enqueue bursts; the database remains the source of truth.
-	archiveWake chan struct{}
-	archiveWG   sync.WaitGroup
-	side        *sideQuestionState
+	archiveWake     chan struct{}
+	archiveWG       sync.WaitGroup
+	archiveStore    *archivestore.Store
+	archiveStoreErr error
+	side            *sideQuestionState
 }
 
 // provEntry is a cached provider + its config for one LLM profile id.
