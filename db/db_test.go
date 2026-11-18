@@ -51,6 +51,24 @@ func TestApplySchemaRetriesOnlyDeadlocks(t *testing.T) {
 	}
 }
 
+func TestCreateDatabaseSQLQuotesName(t *testing.T) {
+	tests := []struct {
+		name string
+		want string
+	}{
+		{"asec", `CREATE DATABASE "asec"`},
+		{"asec-db", `CREATE DATABASE "asec-db"`},
+		{"café", `CREATE DATABASE "café"`},
+		{`asec"`, `CREATE DATABASE "asec"""`},
+		{`x"; DROP TABLE y; --`, `CREATE DATABASE "x""; DROP TABLE y; --"`},
+	}
+	for _, tt := range tests {
+		if got := createDatabaseSQL(tt.name); got != tt.want {
+			t.Errorf("createDatabaseSQL(%q)=%q, want %q", tt.name, got, tt.want)
+		}
+	}
+}
+
 // testDSN returns the configured DSN, skipping the test when neither the env var
 // nor a config file supplies one (DSN no longer has a built-in default).
 func testDSN(t *testing.T) string {
