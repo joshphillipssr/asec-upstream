@@ -10,6 +10,7 @@ func TestArchiveStorageEnvironment(t *testing.T) {
 		"ASEC_ARCHIVE_STORAGE", "ASEC_ARCHIVE_S3_ENDPOINT", "ASEC_ARCHIVE_S3_REGION",
 		"ASEC_ARCHIVE_S3_BUCKET", "ASEC_ARCHIVE_S3_PREFIX", "ASEC_ARCHIVE_S3_ACCESS_KEY_ID",
 		"ASEC_ARCHIVE_S3_SECRET_ACCESS_KEY", "ASEC_ARCHIVE_S3_PATH_STYLE",
+		"ASEC_ARCHIVE_S3_SESSION_TOKEN", "ASEC_ARCHIVE_S3_SSE", "ASEC_ARCHIVE_S3_KMS_KEY_ID",
 	} {
 		t.Setenv(key, "")
 	}
@@ -58,5 +59,24 @@ func TestArchiveEndpointValidation(t *testing.T) {
 		} else if strings.Contains(err.Error(), "test-secret") {
 			t.Fatal("configuration error disclosed a secret")
 		}
+	}
+}
+
+func TestArchiveEncryptionConfiguration(t *testing.T) {
+	c := Config{Endpoint: "https://objects.example.test", Bucket: "test", AccessKey: "test", SecretKey: "test"}
+	for _, mode := range []string{"none", "invalid"} {
+		c.SSE = mode
+		if _, err := New(c); err == nil {
+			t.Fatal("unencrypted/invalid mode accepted")
+		}
+	}
+	c.SSE = "AES256"
+	c.KMSKeyID = "alias/archive"
+	if _, err := New(c); err == nil {
+		t.Fatal("KMS key accepted with SSE-S3")
+	}
+	c.SSE = "aws:kms"
+	if _, err := New(c); err != nil {
+		t.Fatal(err)
 	}
 }
