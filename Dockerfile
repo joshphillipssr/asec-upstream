@@ -196,7 +196,8 @@ COPY --from=build /out/asec /app/asec
 # to asec — docker stop only signals PID 1; without forwarding, asec never receives it,
 # cannot shut down gracefully, and is hard-killed by SIGKILL after 10 seconds.
 COPY start.sh /app/start.sh
-RUN chmod +x /app/asec /app/start.sh && mkdir -p /app/keys
+RUN chmod +x /app/asec /app/start.sh && mkdir -p -m 0700 /app/keys \
+    && chmod 0711 /root
 COPY skills/ /app/skills/
 # persistence points: data/ (traffic index, task files, transcripts) and keys/ (jwt.key, secret.key, via ASEC_JWT_KEY_DIR)
 VOLUME ["/app/data", "/app/keys"]
