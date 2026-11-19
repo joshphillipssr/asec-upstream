@@ -55,8 +55,11 @@ func TestSealedEnvironmentHandoff(t *testing.T) {
 		"ANTHROPIC_API_KEY": "sk-ant-test",
 		"OPENAI_API_KEY":    "=leading-equals",
 		// Proxy and endpoint URLs can carry credentials in their userinfo.
-		"ASEC_LLM_PROXY":    "http://proxyuser:proxypass@proxy.internal:3128",
-		"ASEC_LLM_BASE_URL": "https://apiuser:apipass@llm.internal/v1",
+		"ASEC_LLM_PROXY":                    "http://proxyuser:proxypass@proxy.internal:3128",
+		"ASEC_LLM_BASE_URL":                 "https://apiuser:apipass@llm.internal/v1",
+		"ASEC_ARCHIVE_S3_ACCESS_KEY_ID":     "AKIATESTONLY",
+		"ASEC_ARCHIVE_S3_SECRET_ACCESS_KEY": "s3-secret-test",
+		"ASEC_ARCHIVE_S3_SESSION_TOKEN":     "",
 	}
 	env := os.Environ()
 	for k, v := range want {
