@@ -1,22 +1,22 @@
 [Unit]
 Description=ASEC application
-Requires=postgresql@18-main.service
-After=network.target postgresql@18-main.service
+After=network.target
 StartLimitIntervalSec=60
 StartLimitBurst=5
 
 [Service]
 Type=simple
-User=parallels
-Group=parallels
-WorkingDirectory=/home/parallels/ASEC
-ExecStart=/home/parallels/ASEC/asec -addr 127.0.0.1:8787 -proxy 127.0.0.1:8788
+User=asec
+Group=asec
+WorkingDirectory=/opt/asec
+Environment=ASEC_JWT_KEY_DIR=/opt/asec/keys
+ExecStart=/opt/asec/asec -addr 127.0.0.1:8787 -proxy 127.0.0.1:8788
 Restart=on-failure
 RestartSec=5s
 TimeoutStopSec=30s
 KillSignal=SIGTERM
 KillMode=control-group
-UMask=0077
+UMask=0002
 StandardOutput=journal
 StandardError=journal
 SyslogIdentifier=asec
