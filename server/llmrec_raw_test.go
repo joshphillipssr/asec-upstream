@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/JoshSr-AI/aegis-secops-console/agent"
+	"github.com/JoshSr-AI/aegis-secops-console/db"
 	"github.com/JoshSr-AI/aegis-secops-console/llmrec"
 	"github.com/Autumn-27/norma/llm"
 	"github.com/Autumn-27/norma/transcript"
@@ -21,7 +22,7 @@ import (
 func TestRecorderPersistsRawWireBodies(t *testing.T) {
 	m, err := NewManager(t.TempDir(), "")
 	if err != nil {
-		t.Skipf("postgres unavailable (%v) — skipping", err)
+		db.SkipPGUnavailable(t, err)
 	}
 	defer m.Close()
 	pg := m.PG()
