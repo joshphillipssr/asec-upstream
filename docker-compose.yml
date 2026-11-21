@@ -31,7 +31,15 @@ services:
       postgres:
         condition: service_healthy
     environment:
-      ASEC_PG_DSN: postgres://${POSTGRES_USER:-asec}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-asec}?sslmode=disable
+      # Parts, not a pasted URL. PostgresDSN percent-encodes the password, so a
+      # value with / ? % @ : or a space still connects. ASEC_PG_DSN, when set,
+      # would override these and is responsible for its own escaping.
+      ASEC_PG_HOST: postgres
+      ASEC_PG_PORT: "5432"
+      ASEC_PG_USER: ${POSTGRES_USER:-asec}
+      ASEC_PG_PASSWORD: ${POSTGRES_PASSWORD:?Please set POSTGRES_PASSWORD in .env}
+      ASEC_PG_DBNAME: ${POSTGRES_DB:-asec}
+      ASEC_PG_SSLMODE: disable
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       ASEC_LLM_PROVIDER: ${ASEC_LLM_PROVIDER:-}

@@ -51,6 +51,7 @@ func TestSealedEnvironmentHandoff(t *testing.T) {
 	}
 	want := map[string]string{
 		"ASEC_PG_DSN":      "postgres://asec:p@ss@db.internal/asec?sslmode=disable\nsecond line\twith tab",
+		"ASEC_PG_PASSWORD": "p/ss w@rd?#%",
 		"ASEC_SECRET_KEY":  "",
 		"ANTHROPIC_API_KEY": "sk-ant-test",
 		"OPENAI_API_KEY":    "=leading-equals",
