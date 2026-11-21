@@ -6,6 +6,7 @@ All notable changes to this project are documented in this file. The format is b
 
 ### Fixed
 
+- **LLM connection-test logs stay one line**: the response body written by a connection test has CR and LF replaced with spaces before it is logged, so the body cannot start a second log record.
 - **Docker Compose database passwords with URL-special characters**: `docker-compose.yml` no longer pastes `POSTGRES_PASSWORD` into `ASEC_PG_DSN`. The server builds the URL from `ASEC_PG_HOST`, `ASEC_PG_PORT`, `ASEC_PG_USER`, `ASEC_PG_PASSWORD`, `ASEC_PG_DBNAME` and `ASEC_PG_SSLMODE`, percent-encoding the user and password, so `/`, `?`, `%`, `@`, `:` and spaces connect. An explicit `ASEC_PG_DSN` still wins and is not rewritten. `ASEC_PG_PASSWORD` is removed from the environment with the other startup secrets (#450).
 
 ## [0.7.0] - 2026-11-21
