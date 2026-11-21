@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+
+- **Docker Compose database passwords with URL-special characters**: `docker-compose.yml` no longer pastes `POSTGRES_PASSWORD` into `ASEC_PG_DSN`. The server builds the URL from `ASEC_PG_HOST`, `ASEC_PG_PORT`, `ASEC_PG_USER`, `ASEC_PG_PASSWORD`, `ASEC_PG_DBNAME` and `ASEC_PG_SSLMODE`, percent-encoding the user and password, so `/`, `?`, `%`, `@`, `:` and spaces connect. An explicit `ASEC_PG_DSN` still wins and is not rewritten. `ASEC_PG_PASSWORD` is removed from the environment with the other startup secrets (#450).
+
 ## [0.7.0] - 2026-11-21
 
 Agent-driven traffic capture (SOCKS5, transparent TCP and raw UDP), operator tampering hooks with their admin panel, the agentic injection and proof hardening from the #124 audit, LLM context telemetry and the worker cache-prefix split, capture-proxy rewrite rules, HAR import and export, and a large security batch across the interception gate, sessions, logs, the workspace file API and the model endpoint probe.
