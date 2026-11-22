@@ -57,8 +57,10 @@ printed at startup:
 docker compose logs asec | grep "Setup token"
 ```
 
-> There is no prebuilt Docker image to pull: the image is always built from your checkout.
-> For all installation paths (script, binaries, source, release archives), see [Installation](#installation).
+> Multi-arch release images (`linux/amd64`, `linux/arm64`) are published to GitHub Container
+> Registry at `ghcr.io/joshsr-ai/aegis-secops-console` from the next tagged release; v0.7.0 predates the publish
+> step. For pulling the prebuilt image and all other installation paths (script, binaries,
+> source, release archives), see [Installation](#installation).
 
 ---
 
@@ -331,7 +333,9 @@ The UI listens on `127.0.0.1` by default. To reach it from another machine (or f
 ASEC runs inside WSL), set `ASEC_BIND_ADDR=0.0.0.0` in `.env` (the setup token still protects the
 first-run claim), or keep loopback and use a reverse proxy or SSH tunnel.
 
-### Option 2: Docker Compose (manual)
+### Option 2: Docker (Compose checkout build or prebuilt GHCR image)
+
+Build from a checkout with Docker Compose:
 
 ```bash
 git clone https://github.com/JoshSr-AI/aegis-secops-console.git
@@ -341,12 +345,78 @@ docker compose up -d --build
 # → http://localhost:8787
 ```
 
-`POSTGRES_PASSWORD` is passed to ASEC as its own variable. The server percent-encodes it into
-the connection URL, so a password may contain `/`, `?`, `%`, `@`, `:` or spaces. In `.env`, quote
-a value that contains `#`, and write `$$` for a literal `$`.
+The release workflow publishes a multi-arch image (`linux/amd64`, `linux/arm64`) to GitHub
+Container Registry on each `v*` tag, with tags `:latest`, `:v<version>`, and `:<version>`.
+v0.7.0 predates that step, so there is no `asec` package yet: until the next tagged release,
+use the checkout build above, and `docker-compose.ghcr.yml` and the `docker pull` below will
+fail with `denied`. GHCR packages start private; after the first publish the package visibility
+must be set to Public, and the release workflow verifies that the image pulls anonymously and
+fails the job otherwise.
+
+Once the image is published, the standalone container requires an existing PostgreSQL database
+reachable from the container.
+Set the `ASEC_PG_*` variables below. The example uses Docker Desktop's
+`host.docker.internal` to reach PostgreSQL on the host. On native Linux Docker Engine, add
+`--add-host=host.docker.internal:host-gateway` to `docker run` for a host database, or use
+the reachable hostname of your database server.
+
+```bash
+docker pull ghcr.io/joshsr-ai/aegis-secops-console:latest
+
+mkdir -p data keys
+docker run -d --name asec \
+  --security-opt no-new-privileges:true \
+  -p 127.0.0.1:8787:8787 \
+  -p 127.0.0.1:8788:8788 \
+  -e ASEC_PG_HOST=host.docker.internal \
+  -e ASEC_PG_PORT=5432 \
+  -e ASEC_PG_USER=asec \
+  -e ASEC_PG_PASSWORD='yourpass' \
+  -e ASEC_PG_DBNAME=asec \
+  -e ASEC_PG_SSLMODE=disable \
+  -e ASEC_JWT_KEY_DIR=/app/keys \
+  -v "$PWD/data:/app/data" \
+  -v "$PWD/keys:/app/keys" \
+  ghcr.io/joshsr-ai/aegis-secops-console:latest
+# → http://localhost:8787  (docker logs asec | grep "Setup token")
+```
+
+In `docker-compose.yml` and `docker-compose.ghcr.yml`, `POSTGRES_PASSWORD` is passed to ASEC as
+its own variable. The server percent-encodes it into the connection URL, so a password may contain
+`/`, `?`, `%`, `@`, `:` or spaces. In `.env`, quote a value that contains `#`, and write `$$` for a
+literal `$`. The `ASEC_PG_*` variables take the password raw; quote it in a shell.
 
 The image includes a scanner toolchain (`nmap`, `nuclei`, `httpx`, `katana`, `ffuf`, `dalfox`,
-`sqlmap`, `ripgrep`, `curl`, `npm`, …); `./skills` and `./data` are persisted via bind mounts.
+`sqlmap`, `ripgrep`, `curl`, `npm`, …) and built-in `/app/skills`. The GHCR Compose file below
+persists `./keys` and `./data`; it does not mount a host `skills/` directory, so the image's
+built-in skills are used.
+
+#### Compose stack from the prebuilt image
+
+`docker-compose.ghcr.yml` runs the same ASEC + PostgreSQL stack from the released image, with no
+checkout build. The image is not published yet: v0.7.0 predates the GHCR publish step, so use the
+checkout build above until the next tagged release. Once the first image is published, download
+the file and `.env.example` once:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/BaaRai/ASEC/main/docker-compose.ghcr.yml
+curl -fsSLO https://raw.githubusercontent.com/BaaRai/ASEC/main/.env.example
+cp .env.example .env            # set POSTGRES_PASSWORD, optionally an LLM key
+docker compose -f docker-compose.ghcr.yml pull
+docker compose -f docker-compose.ghcr.yml up -d
+# → http://localhost:8787  (docker compose -f docker-compose.ghcr.yml logs asec | grep "Setup token")
+```
+
+Update the stack without a git checkout:
+
+```bash
+docker compose -f docker-compose.ghcr.yml pull
+docker compose -f docker-compose.ghcr.yml up -d
+```
+
+Pin a version with `ASEC_IMAGE_TAG=v0.7.1` in `.env` (or `0.7.1`); unset uses `latest`. To use
+custom skills, copy them into a host directory and add `- ./skills:/app/skills` to the `asec`
+volumes, which overrides the built-in `/app/skills`.
 
 For remote MCP you can choose `http` (Streamable HTTP) or `sse` (legacy SSE) in system settings.
 Legacy SSE servers usually establish the event stream with `GET /sse` and receive JSON-RPC over
@@ -409,7 +479,7 @@ runtime supports it.
 
 ## Configuration
 
-**Database** (`config.json`, or the `ASEC_PG_DSN` environment variable):
+**Database** (`config.json`, `ASEC_PG_DSN`, or `ASEC_PG_*` environment variables — see [External PostgreSQL](#external-postgresql)):
 
 ```json
 {
@@ -493,6 +563,70 @@ from the defaults until a worker finishes in this process.
 
 **Common flags**: `./start.sh -addr :8787 -proxy :8788` (`-addr` frontend/API, `-proxy` traffic
 recording proxy).
+
+### External PostgreSQL
+
+ASEC already supports an external PostgreSQL 16+ instance — the `postgres` service in
+`docker-compose.yml` is only the bundled default. Because the database is startup configuration and
+the system's single source of truth, there is no runtime database switcher in the UI: change the
+environment variables and restart the server to point at another instance.
+
+Configure the connection with either a full connection string or individual parts:
+
+- **`ASEC_PG_DSN`**: full PostgreSQL connection URL (for example
+  `postgres://asec:pass@db.example.internal:5432/asec?sslmode=require`). When set, it takes
+  precedence over the `ASEC_PG_*` variables and you are responsible for percent-encoding any
+  URL-special characters in the username or password.
+- **`ASEC_PG_*` parts** (recommended when passwords contain `/`, `?`, `%`, `@`, `:`, or spaces —
+  ASEC percent-encodes the user and password and removes `ASEC_PG_PASSWORD` from the environment
+  at startup):
+  - `ASEC_PG_HOST` — PostgreSQL host
+  - `ASEC_PG_PORT` — PostgreSQL port (default `5432`)
+  - `ASEC_PG_USER` — database user
+  - `ASEC_PG_PASSWORD` — database password (raw, not URL-encoded)
+  - `ASEC_PG_DBNAME` — database name
+  - `ASEC_PG_SSLMODE` — TLS mode (`disable`, `require`, `verify-ca`, `verify-full`)
+
+#### Compose without the bundled `postgres` service
+
+To run ASEC against an external PostgreSQL server with Docker Compose, remove the `postgres`
+service, the `depends_on` block, and the `pgdata` volume from `docker-compose.yml`, and point
+`asec` at your database:
+
+```yaml
+services:
+  asec:
+    image: ghcr.io/joshsr-ai/aegis-secops-console:latest
+    security_opt:
+      - "no-new-privileges:true"
+    environment:
+      # Option A: individual parts (recommended; percent-encodes special characters)
+      ASEC_PG_HOST: ${ASEC_PG_HOST:?Set ASEC_PG_HOST in .env}
+      ASEC_PG_PORT: ${ASEC_PG_PORT:-5432}
+      ASEC_PG_USER: ${ASEC_PG_USER:-asec}
+      ASEC_PG_PASSWORD: ${ASEC_PG_PASSWORD:?Set ASEC_PG_PASSWORD in .env}
+      ASEC_PG_DBNAME: ${ASEC_PG_DBNAME:-asec}
+      ASEC_PG_SSLMODE: ${ASEC_PG_SSLMODE:-require}
+      # Option B: full DSN (overrides ASEC_PG_* when set)
+      # ASEC_PG_DSN: ${ASEC_PG_DSN}
+      ASEC_JWT_KEY_DIR: /app/keys
+    ports:
+      - "${ASEC_BIND_ADDR:-127.0.0.1}:8787:8787"
+      - "127.0.0.1:8788:8788"
+    volumes:
+      - ./data:/app/data
+      - ./keys:/app/keys
+    restart: unless-stopped
+```
+
+#### Local disk usage (`data/`)
+
+Moving PostgreSQL to an external host does **not** move the runtime `data/` directory off local
+disk. `data/` still stores spilled HTTP/TCP traffic blobs (`data/traffic/_blobs`), LLM
+transcripts, task working files, and local task archives, so heavy workloads can still fill the
+host disk if `data/` is on a small volume. Mount `data/` on a suitably sized volume, and consider
+setting `ASEC_ARCHIVE_STORAGE=s3` (see [Task archive storage](docs/task-archive-storage.md)) to
+offload cold task archives to object storage.
 
 ### Reverse proxy deployment (HTTPS / exposing only 443)
 
@@ -647,7 +781,7 @@ The script optionally `git pull`s, then offers **① Docker update** (`docker co
 `docker compose up -d asec`) or **② local build update** (rebuild the frontend static assets, then
 recompile `./asec`; restart the process for it to take effect).
 
-#### Option 2: Docker Compose (manual)
+#### Option 2: Docker (Compose or GHCR image)
 
 ```bash
 cd ASEC
@@ -655,6 +789,15 @@ git pull
 docker compose build asec
 docker compose up -d asec
 docker image prune -f            # optional
+```
+
+If running the prebuilt `ghcr.io/joshsr-ai/aegis-secops-console` container directly, pull the new tag (`docker pull
+ghcr.io/joshsr-ai/aegis-secops-console:latest` or a pinned `:v<version>`) and recreate the container with the same
+`/app/data` and `/app/keys` mounts. If you run the prebuilt Compose stack, the update is:
+
+```bash
+docker compose -f docker-compose.ghcr.yml pull
+docker compose -f docker-compose.ghcr.yml up -d
 ```
 
 #### Option 3: prebuilt binaries
