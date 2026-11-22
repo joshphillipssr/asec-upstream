@@ -473,7 +473,7 @@ runtime supports it.
 
 ## Configuration
 
-**Database** (`config.json`, or the `ASEC_PG_DSN` environment variable):
+**Database** (`config.json`, `ASEC_PG_DSN`, or `ASEC_PG_*` environment variables — see [External PostgreSQL](#external-postgresql)):
 
 ```json
 {
@@ -557,6 +557,71 @@ from the defaults until a worker finishes in this process.
 
 **Common flags**: `./start.sh -addr :8787 -proxy :8788` (`-addr` frontend/API, `-proxy` traffic
 recording proxy).
+
+### External PostgreSQL
+
+ASEC already supports an external PostgreSQL 16+ instance — the `postgres` service in
+`docker-compose.yml` is only the bundled default. Because the database is startup configuration and
+the system's single source of truth, there is no runtime database switcher in the UI: change the
+environment variables and restart the server to point at another instance.
+
+Configure the connection with either a full connection string or individual parts:
+
+- **`ASEC_PG_DSN`**: full PostgreSQL connection URL (for example
+  `postgres://asec:pass@db.example.internal:5432/asec?sslmode=require`). When set, it takes
+  precedence over the `ASEC_PG_*` variables and you are responsible for percent-encoding any
+  URL-special characters in the username or password.
+- **`ASEC_PG_*` parts** (recommended when passwords contain `/`, `?`, `%`, `@`, `:`, or spaces —
+  ASEC percent-encodes the user and password and removes `ASEC_PG_PASSWORD` from the environment
+  at startup):
+  - `ASEC_PG_HOST` — PostgreSQL host
+  - `ASEC_PG_PORT` — PostgreSQL port (default `5432`)
+  - `ASEC_PG_USER` — database user
+  - `ASEC_PG_PASSWORD` — database password (raw, not URL-encoded)
+  - `ASEC_PG_DBNAME` — database name
+  - `ASEC_PG_SSLMODE` — TLS mode (`disable`, `require`, `verify-ca`, `verify-full`)
+
+#### Compose without the bundled `postgres` service
+
+To run ASEC against an external PostgreSQL server with Docker Compose, remove the `postgres`
+service, the `depends_on` block, and the `pgdata` volume from `docker-compose.yml`, and point
+`asec` at your database:
+
+```yaml
+services:
+  asec:
+    image: ghcr.io/joshsr-ai/aegis-secops-console:latest
+    security_opt:
+      - "no-new-privileges:true"
+    environment:
+      # Option A: individual parts (recommended; percent-encodes special characters)
+      ASEC_PG_HOST: ${ASEC_PG_HOST:?Set ASEC_PG_HOST in .env}
+      ASEC_PG_PORT: ${ASEC_PG_PORT:-5432}
+      ASEC_PG_USER: ${ASEC_PG_USER:-asec}
+      ASEC_PG_PASSWORD: ${ASEC_PG_PASSWORD:?Set ASEC_PG_PASSWORD in .env}
+      ASEC_PG_DBNAME: ${ASEC_PG_DBNAME:-asec}
+      ASEC_PG_SSLMODE: ${ASEC_PG_SSLMODE:-require}
+      # Option B: full DSN (overrides ASEC_PG_* when set)
+      # ASEC_PG_DSN: ${ASEC_PG_DSN}
+      ASEC_JWT_KEY_DIR: /app/keys
+    ports:
+      - "${ASEC_BIND_ADDR:-127.0.0.1}:8787:8787"
+      - "127.0.0.1:8788:8788"
+    volumes:
+      - ./data:/app/data
+      - ./keys:/app/keys
+      - ./skills:/app/skills
+    restart: unless-stopped
+```
+
+#### Local disk usage (`data/`)
+
+Moving PostgreSQL to an external host does **not** move the runtime `data/` directory off local
+disk. `data/` still stores spilled HTTP/TCP traffic blobs (`data/traffic/_blobs`), LLM
+transcripts, task working files, and local task archives, so heavy workloads can still fill the
+host disk if `data/` is on a small volume. Mount `data/` on a suitably sized volume, and consider
+setting `ASEC_ARCHIVE_STORAGE=s3` (see [Task archive storage](docs/task-archive-storage.md)) to
+offload cold task archives to object storage.
 
 ### Reverse proxy deployment (HTTPS / exposing only 443)
 
