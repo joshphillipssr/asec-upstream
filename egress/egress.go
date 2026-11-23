@@ -68,7 +68,7 @@ func ProfileByName(name string) (p Profile, ok bool) {
 		return Profile{Name: "off"}, false
 	}
 	if ua := strings.TrimSpace(os.Getenv("ASEC_TARGET_USER_AGENT")); strings.ContainsFunc(ua, unicode.IsControl) {
-		slog.Warn("ASEC_TARGET_USER_AGENT contains a control character, ignored")
+		slog.Warn("[egress] ASEC_TARGET_USER_AGENT contains a control character, ignored")
 	} else {
 		p.UserAgent = ua
 	}
@@ -81,7 +81,7 @@ func ProfileFromEnv() Profile {
 	name := strings.TrimSpace(os.Getenv("ASEC_NOISE_PROFILE"))
 	p, ok := ProfileByName(name)
 	if !ok && name != "" {
-		slog.Warn("unknown noise profile, using off", "ASEC_NOISE_PROFILE", name)
+		slog.Warn("[egress] unknown noise profile, using off", "ASEC_NOISE_PROFILE", name)
 	}
 	return p
 }
@@ -105,7 +105,7 @@ func Current() *Governor {
 	initCurrent.Do(func() {
 		g := New(ProfileFromEnv())
 		if current.CompareAndSwap(nil, g) {
-			slog.Info("noise profile active", "profile", g.p.Name)
+			slog.Info("[egress] noise profile active", "profile", g.p.Name)
 		}
 		startReporter()
 	})
@@ -120,7 +120,7 @@ func CurrentProfile() Profile { return Current().p }
 func SetProfile(p Profile) *Governor {
 	g := New(p)
 	current.Store(g)
-	slog.Info("noise profile active", "profile", g.p.Name)
+	slog.Info("[egress] noise profile active", "profile", g.p.Name)
 	startReporter()
 	return g
 }
