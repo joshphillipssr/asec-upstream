@@ -5,7 +5,7 @@ import "os"
 // secretEnv lists the credentials read from the environment only at startup:
 // ASEC_PG_DSN and ASEC_PG_PASSWORD by NewManager (the password is a separate
 // variable so Docker Compose does not paste it into a URL), ASEC_SECRET_KEY,
-// and the API keys by agent.FromEnv inside New.
+// and the LLM API keys and custom headers by agent.FromEnv inside New.
 // agent.FromEnv also reads ASEC_LLM_PROXY and ASEC_LLM_BASE_URL: both are URLs that
 // can carry credentials in their userinfo (http://user:pass@proxy:3128). The archive
 // store also captures ASEC_ARCHIVE_S3_* credentials during New, before the scrub,
@@ -19,6 +19,7 @@ import "os"
 // the environment: the scrub does not hide them from child processes.
 var secretEnv = []string{
 	"ASEC_PG_DSN", "ASEC_PG_PASSWORD", "ASEC_SECRET_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY",
+	"ASEC_LLM_API_KEY", "ASEC_LLM_CUSTOM_HEADERS",
 	"ASEC_LLM_PROXY", "ASEC_LLM_BASE_URL",
 	"ASEC_ARCHIVE_S3_ACCESS_KEY_ID", "ASEC_ARCHIVE_S3_SECRET_ACCESS_KEY", "ASEC_ARCHIVE_S3_SESSION_TOKEN",
 	"AWS_ACCESS_KEY_ID", "AWS_ACCESS_KEY", "AWS_SECRET_ACCESS_KEY", "AWS_SECRET_KEY", "AWS_SESSION_TOKEN",
