@@ -1,10 +1,16 @@
 services:
   postgres:
-    image: postgres:16-alpine
+    image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-asec}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Please set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: ${POSTGRES_DB:-asec}
+      # Password (SCRAM) for every TCP connection from another container, asec's
+      # included; the server's isolation self-test checks that the agent cannot
+      # connect without it. Applied when the database is first initialised (a new
+      # pgdata volume); the image keeps trust for connections from inside this
+      # container only, which no agent process reaches.
+      POSTGRES_HOST_AUTH_METHOD: scram-sha-256
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -31,13 +37,23 @@ services:
       postgres:
         condition: service_healthy
     environment:
-      ASEC_PG_DSN: postgres://${POSTGRES_USER:-asec}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-asec}?sslmode=disable
+      # Parts, not a pasted URL. PostgresDSN percent-encodes the password, so a
+      # value with / ? % @ : or a space still connects. ASEC_PG_DSN, when set,
+      # would override these and is responsible for its own escaping.
+      ASEC_PG_HOST: postgres
+      ASEC_PG_PORT: "5432"
+      ASEC_PG_USER: ${POSTGRES_USER:-asec}
+      ASEC_PG_PASSWORD: ${POSTGRES_PASSWORD:?Please set POSTGRES_PASSWORD in .env}
+      ASEC_PG_DBNAME: ${POSTGRES_DB:-asec}
+      ASEC_PG_SSLMODE: disable
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       ASEC_LLM_PROVIDER: ${ASEC_LLM_PROVIDER:-}
       ASEC_LLM_MODEL: ${ASEC_LLM_MODEL:-}
       ASEC_LLM_BASE_URL: ${ASEC_LLM_BASE_URL:-}
       ASEC_LLM_PROXY: ${ASEC_LLM_PROXY:-}
+      # Exact host:port list the model-list fetch may reach on private addresses (e.g. host.docker.internal:11434 for Ollama).
+      ASEC_LLM_PRIVATE_ENDPOINTS: ${ASEC_LLM_PRIVATE_ENDPOINTS:-}
       ASEC_JWT_KEY_DIR: /app/keys
       # Optional: key for secrets at rest; empty = keys/secret.key (generated at first start).
       ASEC_SECRET_KEY: ${ASEC_SECRET_KEY:-}

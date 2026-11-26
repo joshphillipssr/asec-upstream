@@ -32,7 +32,7 @@ boundary and trusted proxies. No password or token value is ever logged there.
 | Setting | Resolution order | Code |
 | --- | --- | --- |
 | Config file | `ASEC_CONFIG` → `./config.json` → `config.json` next to the binary | `config.Path` |
-| PostgreSQL DSN | `ASEC_PG_DSN` → `database.dsn` → assembled `host/port/user/password/dbname` | `config.PostgresDSN` |
+| PostgreSQL DSN | `ASEC_PG_DSN` → `ASEC_PG_HOST` / `ASEC_PG_PORT` / `ASEC_PG_USER` / `ASEC_PG_PASSWORD` / `ASEC_PG_DBNAME` / `ASEC_PG_SSLMODE` → `database.dsn` → assembled `host/port/user/password/dbname` | `config.PostgresDSN` |
 | Skill directory | `ASEC_SKILL_DIR` → `skill_dir` → `<binary dir>/skills` | `config.SkillDir` |
 | JWT / secret key directory | `ASEC_JWT_KEY_DIR` → `<binary dir>` (never the browsable data dir) | `config.KeyDir` |
 | Secret encryption key | `ASEC_SECRET_KEY` → `<key dir>/secret.key` → newly generated key file | `db.InitSecrets` |
