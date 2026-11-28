@@ -99,6 +99,14 @@ if [ -z "${ASEC_BUILD_VERSION:-}" ]; then
 fi
 # Release tags are commonly passed with a v prefix; keep the binary version consistent.
 ASEC_BUILD_VERSION="${ASEC_BUILD_VERSION#v}"
+# Source revision, shown by /health and the UI next to the version. Docker builds
+# pass it explicitly because the build context has no .git; a local build derives
+# it from the checkout.
+ASEC_REVISION="${ASEC_REVISION:-}"
+if [ -z "$ASEC_REVISION" ] && command -v git >/dev/null 2>&1 \
+   && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  ASEC_REVISION="$(git rev-parse HEAD 2>/dev/null || true)"
+fi
 ASEC_OUTPUT_DIR="${ASEC_OUTPUT_DIR:-dist}"
 ASEC_PACKAGE_DIR="${ASEC_PACKAGE_DIR:-$ASEC_OUTPUT_DIR}"
 ASEC_UPX_ARGS="${ASEC_UPX_ARGS:---best --lzma}"
@@ -213,7 +221,9 @@ build_target() {
   fi
   mkdir -p "$(dirname "$output")"
 
-  info "Compiling ${goos}/${goarch}, version ${ASEC_BUILD_VERSION}"
+  info "Compiling ${goos}/${goarch}, version ${ASEC_BUILD_VERSION}${ASEC_REVISION:+ (${ASEC_REVISION:0:12})}"
+  LDFLAGS="-s -w -buildid= -X main.version=${ASEC_BUILD_VERSION}"
+  [ -n "${ASEC_REVISION:-}" ] && LDFLAGS="${LDFLAGS} -X main.revision=${ASEC_REVISION}"
   GOSUMDB="$ASEC_GOSUMDB" \
   CGO_ENABLED=0 \
   GOOS="$goos" \
@@ -221,7 +231,7 @@ build_target() {
   go build \
     -tags embedui \
     -trimpath \
-    -ldflags "-s -w -buildid= -X main.version=${ASEC_BUILD_VERSION}" \
+    -ldflags "${LDFLAGS}" \
     -o "$output" \
     ./cmd/asec
 
