@@ -28,6 +28,7 @@ services:
       context: .
       args:
         ASEC_VERSION: ${ASEC_VERSION:-dev}
+        ASEC_REVISION: ${ASEC_REVISION:-}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     image: asec:local
