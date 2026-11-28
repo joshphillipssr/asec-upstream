@@ -28,6 +28,8 @@ services:
       context: .
       args:
         ASEC_VERSION: ${ASEC_VERSION:-dev}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     image: asec:local
     # Agent processes run as an unprivileged executor (-exec-uid): no setuid program
     # or file capability may raise them back to root.
