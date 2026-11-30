@@ -6,6 +6,7 @@ import (
 	"log"
 	"time"
 
+	"github.com/JoshSr-AI/aegis-secops-console/agent"
 	"github.com/JoshSr-AI/aegis-secops-console/db"
 	"github.com/JoshSr-AI/aegis-secops-console/mcphttp"
 	"github.com/Autumn-27/norma/mcp"
@@ -51,9 +52,21 @@ func connectMCP(ctx context.Context, m *db.MCPServer, priv ExecPrivilege) (mcpCl
 	}
 }
 
+// sandboxBlocksStdioMCP reports whether this stdio MCP must not run on the
+// panel. In ASEC_SANDBOX=required the panel never starts agent-controlled
+// local processes: stdio MCP servers stay unavailable until the per-task
+// runner hosts them. HTTP and SSE MCP clients are platform-owned transports and
+// keep their existing checks.
+func sandboxBlocksStdioMCP(m *db.MCPServer) bool {
+	return agent.SandboxRequired() && (m.Transport == "" || m.Transport == "stdio")
+}
+
 // discoverAndCacheMCP connects to one MCP, lists its tools, and persists the tool
 // names to mcp_tools_cache so the UI shows them without a live connection.
 func (s *Server) discoverAndCacheMCP(ctx context.Context, m *db.MCPServer) error {
+	if sandboxBlocksStdioMCP(m) {
+		return fmt.Errorf("stdio MCP servers are not started on the panel while ASEC_SANDBOX=required; use an HTTP/SSE MCP server or set ASEC_SANDBOX=off")
+	}
 	cl, err := connectMCP(ctx, m, s.execPriv)
 	if err != nil {
 		_ = s.m.pg.UpdateMCPHealth(m.ID, false, err.Error())
