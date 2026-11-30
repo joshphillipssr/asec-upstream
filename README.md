@@ -1167,3 +1167,23 @@ This project is provided "as is", without any express or implied warranty. The a
 contributors are not liable for any direct or indirect loss, data loss, system damage or legal
 dispute caused by the use of this tool (whether used properly or not). **Downloading, installing or
 using this project means you have read, understood and agreed to all of the above terms.**
+
+## Container Sandbox (`ASEC_SANDBOX=required` default)
+
+> **Breaking change:** `ASEC_SANDBOX` defaults to `required`. Agent commands
+> (`Bash`, shell, custom command/script tools) execute inside disposable per-task
+> `asec-worker` containers via `asec-runner` rather than on the panel container.
+> If `asec-runner` is unavailable, ASEC refuses to start tasks and pauses
+> running tasks with no local fallback. To explicitly opt out for local
+> development, set `ASEC_SANDBOX=off` (logs a loud startup banner and writes
+> `sandbox=off` into each task's event log).
+
+Launch with the sandbox overlay:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.sandbox.yml --profile build-only build
+docker compose -f docker-compose.yml -f docker-compose.sandbox.yml up -d
+```
+
+See [`docs/SANDBOX.md`](docs/SANDBOX.md) for the runner API, per-task internal
+network, HTTP/SOCKS5 egress allowlist proxy, and security boundary.
