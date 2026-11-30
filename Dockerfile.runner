@@ -1,0 +1,19 @@
+# ASEC sandbox runner service (CONTRACT.md §2).
+# The ONLY component that mounts /var/run/docker.sock.
+FROM --platform=$BUILDPLATFORM golang:1.26.11-bookworm@sha256:dc40a13b61304647ed7e5d581d246b86413dfc29d63c6d018310feb93cd98fc0 AS build
+WORKDIR /src
+COPY go.mod go.sum ./
+COPY sandbox/ ./sandbox/
+COPY cmd/asec-runner/ ./cmd/asec-runner/
+ARG ASEC_VERSION=dev
+ARG TARGETOS=linux
+ARG TARGETARCH=amd64
+RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath \
+    -ldflags="-s -w -X main.version=${ASEC_VERSION}" \
+    -o /out/asec-runner ./cmd/asec-runner
+
+FROM debian:bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl && rm -rf /var/lib/apt/lists/*
+COPY --from=build /out/asec-runner /usr/local/bin/asec-runner
+EXPOSE 8789
+ENTRYPOINT ["/usr/local/bin/asec-runner"]
