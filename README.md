@@ -606,7 +606,7 @@ runtime supports it.
 "LLM Configuration" page, which can also add a local Ollama server as a keyless provider (format
 "Ollama", default base URL `http://127.0.0.1:11434/v1`). Optional:
 `ASEC_LLM_PROVIDER` (`anthropic | openai | openai-responses | ollama | bedrock-gateway`), `ASEC_LLM_MODEL`,
-`ASEC_LLM_BASE_URL`, `ASEC_LLM_PROXY`.
+`ASEC_LLM_BASE_URL`, `ASEC_LLM_PROXY`. The model list and the connection test only reach public addresses; to test a local server, add its exact `host:port` to `ASEC_LLM_PRIVATE_ENDPOINTS` (comma-separated, for example `host.docker.internal:11434`).
 
 **Base URL gotcha**: for the Anthropic format, enter the host **without** `/v1` (for example
 `https://api.anthropic.com`); ASEC appends `/v1/messages`. OpenAI-format providers append
