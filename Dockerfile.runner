@@ -7,7 +7,7 @@ COPY sandbox/ ./sandbox/
 COPY cmd/asec-runner/ ./cmd/asec-runner/
 ARG ASEC_VERSION=dev
 ARG TARGETOS=linux
-ARG TARGETARCH=amd64
+ARG TARGETARCH
 RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath \
     -ldflags="-s -w -X main.version=${ASEC_VERSION}" \
     -o /out/asec-runner ./cmd/asec-runner

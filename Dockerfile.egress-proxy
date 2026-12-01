@@ -5,7 +5,7 @@ COPY go.mod go.sum ./
 COPY sandbox/ ./sandbox/
 COPY cmd/asec-egress-proxy/ ./cmd/asec-egress-proxy/
 ARG TARGETOS=linux
-ARG TARGETARCH=amd64
+ARG TARGETARCH
 RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" \
     -o /out/asec-egress-proxy ./cmd/asec-egress-proxy
 
