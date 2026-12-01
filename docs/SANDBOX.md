@@ -10,7 +10,10 @@ from disposable per-task **worker** containers (`asec-worker:local`).
    `record_fact`). Never mounts `/var/run/docker.sock` and never executes agent
    commands locally when `ASEC_SANDBOX=required` (default).
 2. **`asec-runner` (`:8789` on internal `runner-net`)**: The **only** service
-   mounting `/var/run/docker.sock`. Requires `Authorization: Bearer $ASEC_RUNNER_TOKEN`
+   mounting an engine socket. The host side comes from `ASEC_DOCKER_SOCK` (default
+   `/var/run/docker.sock`, set automatically for rootless Podman), and it is always
+   mounted at `/var/run/docker.sock` inside the runner so that path is the only one
+   the runner ever dials. Requires `Authorization: Bearer $ASEC_RUNNER_TOKEN`
    on every endpoint including `GET /v1/health`. Creates and tracks one worker +
    one egress proxy per task by Docker label (`asec.task=<id>`).
 3. **`asec-worker-<id>` (`asec-worker:local`)**: Runs as `10001:10001`,
