@@ -51,7 +51,7 @@ justify it, and every autonomous action passes through scope rules, approval gat
 ```bash
 git clone https://github.com/JoshSr-AI/aegis-secops-console.git
 cd ASEC
-cp .env.example .env            # set POSTGRES_PASSWORD (and optionally an LLM key)
+cp .env.example .env            # set POSTGRES_PASSWORD, ASEC_RUNNER_TOKEN (and optionally an LLM key)
 docker compose up -d --build    # builds from this checkout, starts PostgreSQL
 ```
 
