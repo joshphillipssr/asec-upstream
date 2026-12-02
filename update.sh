@@ -148,7 +148,7 @@ update_docker(){
   "${COMPOSE_CMD[@]}" build asec asec-runner
   "${COMPOSE_CMD[@]}" --profile build-only build asec-worker asec-egress-proxy
   info "Recreating asec and asec-runner (schema migrates automatically on restart)…"
-  "${COMPOSE_CMD[@]}" up -d asec
+  "${COMPOSE_CMD[@]}" up -d asec asec-runner
   ok "Update complete → http://localhost:8787"
   info "View logs: ${COMPOSE_CMD[*]} logs -f asec"
   info "Clean up old images (optional): docker image prune -f"
