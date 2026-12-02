@@ -107,10 +107,14 @@ services:
     networks:
       - runner-net
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
+      # Only the host side of the engine socket is configurable (rootless Podman
+      # exposes it under XDG_RUNTIME_DIR, issue #742). The in-container path stays
+      # fixed so every deployment dials the same socket from inside the runner.
+      - ${ASEC_DOCKER_SOCK:-/var/run/docker.sock}:/var/run/docker.sock
       - ./data/tasks:/app/data/tasks
       - ./data/egress-audit:/app/data/egress-audit
     environment:
+      DOCKER_SOCK: /var/run/docker.sock
       ASEC_RUNNER_TOKEN: ${ASEC_RUNNER_TOKEN:?Please set ASEC_RUNNER_TOKEN in .env}
       ASEC_WORKER_IMAGE: ${ASEC_WORKER_IMAGE:-ghcr.io/joshsr-ai/aegis-secops-console-worker:${ASEC_IMAGE_TAG:-0.7.1}}
       ASEC_EGRESS_PROXY_IMAGE: ${ASEC_EGRESS_PROXY_IMAGE:-ghcr.io/joshsr-ai/aegis-secops-console-egress-proxy:${ASEC_IMAGE_TAG:-0.7.1}}
