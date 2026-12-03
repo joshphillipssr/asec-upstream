@@ -134,6 +134,7 @@ services:
       ASEC_HOST_AUDIT_ROOT: ${ASEC_HOST_AUDIT_ROOT:-./data/egress-audit}
       ASEC_TASK_NET_PREFIX: ${ASEC_TASK_NET_PREFIX:-asec-task-}
       ASEC_EGRESS_NET: ${ASEC_EGRESS_NET:-egress-net}
+      ASEC_TASK_DNS: ${ASEC_TASK_DNS:-}
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS -H \"Authorization: Bearer $$ASEC_RUNNER_TOKEN\" http://127.0.0.1:8789/v1/health"]
       interval: 5s
