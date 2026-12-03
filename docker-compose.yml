@@ -1,3 +1,12 @@
+# Log rotation for the long-running services: Docker's default json-file driver
+# keeps container logs without a size limit, so a chatty task can fill the disk
+# (on Docker Desktop, a full VM disk turns the whole VM read-only).
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   postgres:
     image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
@@ -18,6 +27,7 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+    logging: *default-logging
     restart: unless-stopped
 
   asec:
@@ -39,6 +49,11 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      asec-runner:
+        condition: service_healthy
+    networks:
+      - default
+      - runner-net
     environment:
       # Parts, not a pasted URL. PostgresDSN percent-encodes the password, so a
       # value with / ? % @ : or a space still connects. ASEC_PG_DSN, when set,
@@ -73,6 +88,11 @@ services:
       ASEC_TASK_BUDGET_TURNS: ${ASEC_TASK_BUDGET_TURNS:-}
       ASEC_INTENT_BUDGET_TOKENS: ${ASEC_INTENT_BUDGET_TOKENS:-}
       ASEC_INTENT_BUDGET_TURNS: ${ASEC_INTENT_BUDGET_TURNS:-}
+      # Agent execution runs in disposable per-task worker containers. The
+      # runner is part of this compose file; its token must be set in .env.
+      ASEC_SANDBOX: ${ASEC_SANDBOX:-required}
+      ASEC_RUNNER_URL: ${ASEC_RUNNER_URL:-http://asec-runner:8789}
+      ASEC_RUNNER_TOKEN: ${ASEC_RUNNER_TOKEN:?Please set ASEC_RUNNER_TOKEN in .env}
     ports:
       - "${ASEC_BIND_ADDR:-127.0.0.1}:8787:8787"
       - "127.0.0.1:8788:8788"
@@ -86,7 +106,63 @@ services:
       # Mount skills/ from the project root into the container (overriding the image's built-in /app/skills);
       # skill changes require no image rebuild — the container reads the host copy.
       - ./skills:/app/skills
+    logging: *default-logging
     restart: unless-stopped
+
+  asec-runner:
+    build:
+      context: .
+      dockerfile: Dockerfile.runner
+    image: asec-runner:local
+    networks:
+      - runner-net
+    volumes:
+      # Only the host side of the engine socket is configurable (rootless Podman
+      # exposes it under XDG_RUNTIME_DIR, issue #742). The in-container path stays
+      # fixed so every deployment dials the same socket from inside the runner.
+      - ${ASEC_DOCKER_SOCK:-/var/run/docker.sock}:/var/run/docker.sock
+      - ./data/tasks:/app/data/tasks
+      - ./data/egress-audit:/app/data/egress-audit
+    environment:
+      DOCKER_SOCK: /var/run/docker.sock
+      ASEC_RUNNER_TOKEN: ${ASEC_RUNNER_TOKEN:?Please set ASEC_RUNNER_TOKEN in .env}
+      ASEC_WORKER_IMAGE: ${ASEC_WORKER_IMAGE:-asec-worker:local}
+      ASEC_EGRESS_PROXY_IMAGE: ${ASEC_EGRESS_PROXY_IMAGE:-asec-egress-proxy:local}
+      ASEC_WORKSPACE_ROOT: /app/data/tasks
+      ASEC_HOST_WORKSPACE_ROOT: ${ASEC_HOST_WORKSPACE_ROOT:-./data/tasks}
+      ASEC_AUDIT_ROOT: /app/data/egress-audit
+      ASEC_HOST_AUDIT_ROOT: ${ASEC_HOST_AUDIT_ROOT:-./data/egress-audit}
+      ASEC_TASK_NET_PREFIX: ${ASEC_TASK_NET_PREFIX:-asec-task-}
+      ASEC_EGRESS_NET: ${ASEC_EGRESS_NET:-egress-net}
+      ASEC_TASK_DNS: ${ASEC_TASK_DNS:-}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS -H \"Authorization: Bearer $$ASEC_RUNNER_TOKEN\" http://127.0.0.1:8789/v1/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    logging: *default-logging
+    restart: unless-stopped
+
+  asec-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+    image: asec-worker:local
+    profiles: ["build-only"]
+
+  asec-egress-proxy:
+    build:
+      context: .
+      dockerfile: Dockerfile.egress-proxy
+    image: asec-egress-proxy:local
+    profiles: ["build-only"]
+
+networks:
+  runner-net:
+    internal: true
+  egress-net:
+    name: ${ASEC_EGRESS_NET:-egress-net}
+    driver: bridge
 
 volumes:
   pgdata:
