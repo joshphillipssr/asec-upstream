@@ -21,6 +21,10 @@ const (
 	EnvAuditRoot     = "ASEC_AUDIT_ROOT"
 	EnvTaskNetPrefix = "ASEC_TASK_NET_PREFIX"
 	EnvEgressNet     = "ASEC_EGRESS_NET"
+	EnvRunnerBackend = "ASEC_RUNNER_BACKEND"
+
+	BackendDocker     = "docker"
+	BackendKubernetes = "kubernetes"
 
 	DefaultRunnerURL     = "http://asec-runner:8789"
 	DefaultRunnerAddr    = ":8789"
