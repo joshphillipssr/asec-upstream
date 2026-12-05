@@ -5,10 +5,16 @@
 Docker (recommended):
 
 ```bash
-cp .env.example .env          # set POSTGRES_PASSWORD; optionally an LLM key
-docker compose up -d --build
+cp .env.example .env          # set POSTGRES_PASSWORD and ASEC_RUNNER_TOKEN; optionally an LLM key
+docker compose build asec asec-runner
+docker compose --profile build-only build asec-worker asec-egress-proxy
+docker compose up -d
 docker compose logs asec | grep "Setup token"
 ```
+
+The `--profile build-only` build is required: `asec-worker` and `asec-egress-proxy` are
+build-only services the runner instantiates per task, and a plain `docker compose up -d --build`
+skips them (the first task then fails with `No such image: asec-egress-proxy:local`, #900).
 
 Open `http://localhost:8787`. The first visit to `/setup` asks for the one-time setup
 token printed at startup (`[auth] no admin password is set. Setup token for the /setup
