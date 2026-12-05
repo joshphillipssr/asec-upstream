@@ -132,6 +132,8 @@ services:
       ASEC_RUNNER_TOKEN: ${ASEC_RUNNER_TOKEN:?Please set ASEC_RUNNER_TOKEN in .env}
       ASEC_WORKER_IMAGE: ${ASEC_WORKER_IMAGE:-asec-worker:local}
       ASEC_EGRESS_PROXY_IMAGE: ${ASEC_EGRESS_PROXY_IMAGE:-asec-egress-proxy:local}
+      # Extra operator bind mounts added to every worker (HOST:CONTAINER[:ro|rw]); see .env.example.
+      ASEC_WORKER_EXTRA_BINDS: ${ASEC_WORKER_EXTRA_BINDS:-}
       ASEC_WORKSPACE_ROOT: /app/data/tasks
       ASEC_HOST_WORKSPACE_ROOT: ${ASEC_HOST_WORKSPACE_ROOT:-./data/tasks}
       ASEC_AUDIT_ROOT: /app/data/egress-audit
