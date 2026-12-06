@@ -19,6 +19,7 @@ const (
 	EnvProxyImage    = "ASEC_EGRESS_PROXY_IMAGE"
 	EnvWorkspaceRoot = "ASEC_WORKSPACE_ROOT"
 	EnvAuditRoot     = "ASEC_AUDIT_ROOT"
+	EnvKeysRoot      = "ASEC_KEYS_ROOT"
 	EnvTaskNetPrefix = "ASEC_TASK_NET_PREFIX"
 	EnvEgressNet     = "ASEC_EGRESS_NET"
 	EnvRunnerBackend = "ASEC_RUNNER_BACKEND"
@@ -32,6 +33,7 @@ const (
 	DefaultProxyImage    = "asec-egress-proxy:local"
 	DefaultWorkspaceRoot = "/app/data/tasks"
 	DefaultAuditRoot     = "/app/data/egress-audit"
+	DefaultKeysRoot      = "/app/keys"
 	DefaultTaskNetPrefix = "asec-task-"
 	DefaultEgressNet     = "egress-net"
 
