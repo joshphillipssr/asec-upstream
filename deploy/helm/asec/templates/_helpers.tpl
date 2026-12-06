@@ -168,12 +168,8 @@ imagePullSecrets:
 {{- end -}}
 {{- end -}}
 
-{{/* A list of strings and a string map as CEL literals. The schema keeps
-     quotes out of the values. */}}
-{{- define "asec.celList" -}}
-['{{ join "', '" . }}']
-{{- end -}}
-
+{{/* A string map as a CEL literal. The schema keeps quotes out of the
+     values. */}}
 {{- define "asec.celMap" -}}
 {{- $l := list -}}
 {{- range $k, $v := . -}}{{- $l = append $l (printf "'%s': '%s'" $k $v) -}}{{- end -}}
