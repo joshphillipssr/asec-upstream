@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/JoshSr-AI/aegis-secops-console/db"
+	"github.com/JoshSr-AI/aegis-secops-console/llmpolicy"
 	"github.com/JoshSr-AI/aegis-secops-console/traffic"
 )
 
@@ -639,6 +640,7 @@ func agentDTOs(in []*db.Agent) []AgentDTO {
 // ---- LLMProfile (frontend "LLMProfile") — string id ----
 
 type LLMProfileDTO struct {
+	llmpolicy.Options
 	ID              string  `json:"id"`
 	Name            string  `json:"name"`
 	Format          string  `json:"format"`
@@ -706,6 +708,7 @@ func llmProfileDTO(p *db.LLMProfile) LLMProfileDTO {
 		SessionHeaderKey: p.SessionHeaderKey,
 		UserAgent:        p.UserAgent,
 		CustomHeadersSet: p.CustomHeaders != "",
+		Options:          p.Options,
 		Retry:            p.Retry,
 
 		PriceInputPerM:      p.PriceInputPerM,
