@@ -3,8 +3,8 @@ package server
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/url"
+	"fmt"
 	"strings"
 
 	"github.com/JoshSr-AI/aegis-secops-console/agent"
