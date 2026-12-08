@@ -116,7 +116,7 @@ func (b *DockerBackend) ensureMCP(ctx context.Context, tc *taskContainers, name 
 		}
 		m.id = ""
 	}
-	proxy := "asec-egress-" + tc.taskID
+	proxy := ProxyName(tc.taskID)
 	env := []string{
 		"HOME=/home/exec", "LANG=C.UTF-8", "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
 		"PYTHONPYCACHEPREFIX=" + WorkerPycachePrefix, "PYTHONDONTWRITEBYTECODE=1", "PYTHONNOUSERSITE=1",
