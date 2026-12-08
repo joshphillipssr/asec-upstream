@@ -668,7 +668,7 @@ func (b *DockerBackend) ensureTaskState(ctx context.Context, tc *taskContainers,
 	taskID := tc.taskID
 	netName := b.cfg.TaskNetPrefix + taskID
 	tc.netName = netName
-	proxyName := "asec-egress-" + taskID
+	proxyName := ProxyName(taskID)
 	workerName := "asec-worker-" + taskID
 	sh := scopeFingerprint(scopeDomains, scopeCIDRs)
 
