@@ -59,6 +59,10 @@ services:
       ASEC_HOST_WORKSPACE_ROOT: ${ASEC_HOST_WORKSPACE_ROOT:-./data/tasks}
       ASEC_AUDIT_ROOT: /app/data/egress-audit
       ASEC_HOST_AUDIT_ROOT: ${ASEC_HOST_AUDIT_ROOT:-./data/egress-audit}
+      # Optional: host path of the key dir, used only to refuse extra binds that
+      # resolve into it. Unset => derived from the host data dir (keys/ is a sibling
+      # of data/). Set this only if your keys live outside the compose install dir.
+      ASEC_HOST_KEYS_ROOT: ${ASEC_HOST_KEYS_ROOT:-}
       ASEC_TASK_NET_PREFIX: ${ASEC_TASK_NET_PREFIX:-asec-task-}
       ASEC_EGRESS_NET: ${ASEC_EGRESS_NET:-egress-net}
       ASEC_TASK_DNS: ${ASEC_TASK_DNS:-}
