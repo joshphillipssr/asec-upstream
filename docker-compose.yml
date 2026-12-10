@@ -83,6 +83,10 @@ services:
       # Noise profile for target requests: off (default) | quiet | balanced | aggressive.
       ASEC_NOISE_PROFILE: ${ASEC_NOISE_PROFILE:-}
       ASEC_TARGET_USER_AGENT: ${ASEC_TARGET_USER_AGENT:-}
+      # Opt-in shared browser with live view and operator take-over (Function -> Browser),
+      # for CAPTCHAs, 2FA and interactive logins. Default off; see README.
+      ASEC_SHARED_BROWSER: ${ASEC_SHARED_BROWSER:-}
+      ASEC_SHARED_BROWSER_LOCK_TIMEOUT: ${ASEC_SHARED_BROWSER_LOCK_TIMEOUT:-}
       # Hierarchical run budgets: unset or 0 = unlimited (no change). See README.
       ASEC_TASK_BUDGET_TOKENS: ${ASEC_TASK_BUDGET_TOKENS:-}
       ASEC_TASK_BUDGET_TURNS: ${ASEC_TASK_BUDGET_TURNS:-}
