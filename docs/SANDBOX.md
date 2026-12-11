@@ -19,7 +19,10 @@ from disposable per-task **worker** containers (`asec-worker:local`).
 3. **`asec-worker-<id>` (`asec-worker:local`)**: Runs as `10001:10001`,
    `--read-only`, `--cap-drop ALL`, `--security-opt no-new-privileges:true`,
    `--pids-limit 512`, `--memory 2g`, `--cpus 2`, bounded `tmpfs` on `/tmp` and
-   `/home/exec`, mounted **only** with `/app/data/tasks/<id>:/workspace:rw`, and
+   `/home/exec`, mounted **only** with `/app/data/tasks/<id>:/workspace:rw` (plus
+   optional operator-allowlisted read-only binds strictly under `/mnt/extra/<subpath>`,
+   a root-owned prefix on the read-only rootfs outside `/workspace`, when
+   `ASEC_WORKER_EXTRA_BINDS` and `ASEC_WORKER_EXTRA_BIND_ROOTS` are configured), and
    attached **only** to the per-task `internal: true` network `asec-task-<id>`.
 4. **`asec-egress-<id>` (`asec-egress-proxy:local`)**: Attached to
    `asec-task-<id>` and `egress-net`. Enforces the task's domain suffix and CIDR
