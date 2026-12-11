@@ -1,0 +1,36 @@
+package main
+
+import (
+	"context"
+	"flag"
+	"os"
+	"os/exec"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestVEDASOptionsRequireCatalogRoot(t *testing.T) {
+	if os.Getenv("ASEC_TEST_VEDAS_OPTION") == "1" {
+		flag.CommandLine = flag.NewFlagSet("asec", flag.ContinueOnError)
+		os.Args = []string{"asec", os.Getenv("ASEC_TEST_VEDAS_ARG")}
+		os.Exit(run())
+	}
+	for _, option := range []string{
+		"-vedas-revision=1234567890123456789012345678901234567890",
+		"-vedas-query=test",
+		"-vedas-offset=0",
+		"-vedas-limit=50",
+	} {
+		t.Run(option, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestVEDASOptionsRequireCatalogRoot$")
+			cmd.Env = append(os.Environ(), "ASEC_TEST_VEDAS_OPTION=1", "ASEC_TEST_VEDAS_ARG="+option)
+			output, err := cmd.CombinedOutput()
+			if ctx.Err() != nil || err == nil || !strings.Contains(string(output), "-vedas-catalog-root is required") {
+				t.Fatalf("expected missing-root error without server startup, got %v: %s", err, output)
+			}
+		})
+	}
+}
