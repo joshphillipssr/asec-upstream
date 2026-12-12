@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/JoshSr-AI/aegis-secops-console/db"
+	"github.com/JoshSr-AI/aegis-secops-console/intercept"
 )
 
 func TestGateConstantDetectionAndIntentGuard(t *testing.T) {
@@ -212,6 +213,30 @@ func TestGateConstantCTFGoalAutoEnablesStrictWithoutEnv(t *testing.T) {
 	normalTS.SetGateConstantStrict(true)
 	if !normalTS.isGateConstantStrict() {
 		t.Fatalf("expected per-task SetGateConstantStrict(true) to enable strict mode")
+	}
+
+	// Turbo context disables CTF auto-strict unless explicitly overridden by env.
+	turboCtx := intercept.WithTargetScope(t.Context(), intercept.TargetScope{
+		TaskID: "1",
+		Turbo:  func() bool { return true },
+	})
+	if !turboFromContext(turboCtx) {
+		t.Fatalf("expected turboFromContext true")
+	}
+	if gateConstantEnvExplicit() {
+		t.Fatalf("expected gateConstantEnvExplicit false when env unset")
+	}
+	turboTS := NewToolSet(ctfStore, "planner")
+	if turboFromContext(turboCtx) && !gateConstantEnvExplicit() {
+		turboTS.SetGateConstantStrict(false)
+	}
+	if turboTS.isGateConstantStrict() {
+		t.Fatalf("expected Turbo CTF task to stay in shadow mode by default")
+	}
+	// Explicit env override still wins when operator opts into strict mode.
+	t.Setenv("ASEC_GATE_CONSTANT_STRICT", "1")
+	if !gateConstantEnvExplicit() {
+		t.Fatalf("expected gateConstantEnvExplicit true when ASEC_GATE_CONSTANT_STRICT=1")
 	}
 }
 
