@@ -66,6 +66,16 @@ func TestRotateSecretKeyAtomicallyReencryptsAndInvalidatesSessions(t *testing.T)
 	}
 	t.Cleanup(func() { _ = d.DeleteProxyPoolEntry(poolEntry.ID) })
 
+	// A live session of any user is revoked in the rotation transaction.
+	asec, err := d.GetUserByUsername("ASEC")
+	if err != nil || asec == nil {
+		t.Fatalf("ASEC user: %v, %v", asec, err)
+	}
+	sessID := fmt.Sprintf("rotate-session-%d", time.Now().UnixNano())
+	if _, err := d.CreateSession(sessID, asec.ID, time.Now().Add(time.Hour), "", ""); err != nil {
+		t.Fatal(err)
+	}
+
 	rotated, newVer, err := d.RotateSecretKey(context.Background(), keyA, keyB, true)
 	if err != nil {
 		t.Fatalf("RotateSecretKey: %v", err)
@@ -75,6 +85,9 @@ func TestRotateSecretKeyAtomicallyReencryptsAndInvalidatesSessions(t *testing.T)
 	}
 	if newVer < 1 {
 		t.Fatalf("newPwdVersion=%d, want >= 1", newVer)
+	}
+	if sess, err := d.GetSession(sessID); err != nil || sess == nil || sess.RevokedAt == nil {
+		t.Fatalf("session after rotation = %+v err=%v, want revoked", sess, err)
 	}
 
 	// Old key A must now fail InitSecrets check.
