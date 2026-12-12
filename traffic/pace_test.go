@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/JoshSr-AI/aegis-secops-console/egress"
+	"github.com/JoshSr-AI/aegis-secops-console/internal/testnet"
 	mproxy "github.com/lqqyt2423/go-mitmproxy/proxy"
 )
 
@@ -41,18 +42,7 @@ func startProxy(t *testing.T, extra ...mproxy.Addon) (*Traffic, *sink, string) {
 		_ = tr.proxy.Close()
 		_ = tr.Close()
 	})
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		c, err := net.Dial("tcp", addr)
-		if err == nil {
-			c.Close()
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("proxy did not listen on %s: %v", addr, err)
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	testnet.WaitListening(t, addr)
 	return tr, s, "http://" + addr
 }
 
