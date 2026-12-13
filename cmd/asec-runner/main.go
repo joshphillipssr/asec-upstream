@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -45,11 +46,30 @@ func parseDNSList(v string) []string {
 	return out
 }
 
+// envBool reads a boolean env var: 1, true, on or yes (any case) is true.
+func envBool(k string) bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv(k))) {
+	case "1", "true", "on", "yes":
+		return true
+	}
+	return false
+}
+
+// envInt reads an integer env var, 0 when unset or invalid.
+func envInt(k string) int {
+	n, err := strconv.Atoi(strings.TrimSpace(os.Getenv(k)))
+	if err != nil || n < 0 {
+		return 0
+	}
+	return n
+}
+
 // buildBackend selects the container backend from ASEC_RUNNER_BACKEND
 // ("docker", the default, or "kubernetes").
 func buildBackend() (sandbox.Backend, error) {
 	wsRoot := envOr(sandbox.EnvWorkspaceRoot, sandbox.DefaultWorkspaceRoot)
 	auditRoot := envOr(sandbox.EnvAuditRoot, sandbox.DefaultAuditRoot)
+	keysRoot := envOr(sandbox.EnvKeysRoot, sandbox.DefaultKeysRoot)
 	workerImage := envOr(sandbox.EnvWorkerImage, sandbox.DefaultWorkerImage)
 	proxyImage := envOr(sandbox.EnvProxyImage, sandbox.DefaultProxyImage)
 
@@ -73,9 +93,15 @@ func buildBackend() (sandbox.Backend, error) {
 			HostWorkspaceRoot: envOr("ASEC_HOST_WORKSPACE_ROOT", wsRoot),
 			AuditRoot:         auditRoot,
 			HostAuditRoot:     envOr("ASEC_HOST_AUDIT_ROOT", auditRoot),
+			KeysRoot:          keysRoot,
+			HostKeysRoot:      envOr("ASEC_HOST_KEYS_ROOT", keysRoot),
 			TaskNetPrefix:     envOr(sandbox.EnvTaskNetPrefix, sandbox.DefaultTaskNetPrefix),
 			EgressNet:         envOr(sandbox.EnvEgressNet, sandbox.DefaultEgressNet),
 			TaskDNS:           parseDNSList(os.Getenv("ASEC_TASK_DNS")),
+			WorkerKVM:         envBool("ASEC_WORKER_KVM"),
+			WorkerKVMGID:      envInt("ASEC_WORKER_KVM_GID"),
+			CaptureUpstream:   strings.TrimSpace(os.Getenv(sandbox.EnvCaptureUpstream)),
+			CaptureNet:        envOr(sandbox.EnvCaptureNet, sandbox.DefaultCaptureNet),
 		}), nil
 	case sandbox.BackendKubernetes:
 		cfg, err := sandbox.KubeConfigFromEnv()
