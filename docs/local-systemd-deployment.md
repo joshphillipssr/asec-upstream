@@ -34,7 +34,7 @@ Directory ownership and modes:
 
 - `<install-dir>` (`/opt/asec`): `root:<asec-user>`, mode `0755` (executable `/opt/asec/asec` mode `0755`).
 - `<install-dir>/data` (`/opt/asec/data`): `<asec-user>:<asec-user>`, mode `0770` so the service user (and, in a root-run deployment using an executor group, that group) can write task run directories while blocking world access.
-- `<install-dir>/keys` (`/opt/asec/keys`): `<asec-user>:<asec-user>`, mode `0700`. Holds `jwt.key` and `secret.key` (mode `0600`) outside the browsable `data/` directory. `docs/examples/asec.service` sets `Environment=ASEC_JWT_KEY_DIR=/opt/asec/keys` so the non-root service writes key files here rather than into `root`-owned `/opt/asec` (if `ASEC_JWT_KEY_DIR` were left unset, ASEC would fall back to `<install-dir>` and fail to create `jwt.key` and `secret.key` when `<install-dir>` is `root:<asec-user>` `0755`).
+- `<install-dir>/keys` (`/opt/asec/keys`): `<asec-user>:<asec-user>`, mode `0700`. Holds `jwt.key` and `secret.key` (mode `0600`) outside the browsable `data/` directory. `docs/examples/asec.service` sets `Environment=ASEC_JWT_KEY_DIR=/opt/asec/keys` so the non-root service writes key files here rather than into `root`-owned `/opt/asec` (if `ASEC_JWT_KEY_DIR` were left unset, ASEC would fall back to `<install-dir>/keys`, or to `<install-dir>` itself when a key file is already there, and fail to create it when `<install-dir>` is `root:<asec-user>` `0755`).
 - `<install-dir>/config.json` (`/opt/asec/config.json`): `<asec-user>:<asec-user>`, mode `0600`.
 
 ## Database and credentials
