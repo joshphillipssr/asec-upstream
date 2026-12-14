@@ -24,7 +24,8 @@ func TestSandboxDockerfilesCopyEveryModulePackageTheyBuild(t *testing.T) {
 	}{
 		{"Dockerfile.runner", []string{"cmd/asec-runner"}},
 		{"Dockerfile.egress-proxy", []string{"cmd/asec-egress-proxy"}},
-		{"Dockerfile.mcp-rea", []string{"cmd/asec-mcp-bridge", "cmd/asec-exec-wrap"}},
+		{"Dockerfile.worker", []string{"cmd/asec-exec-wrap", "cmd/asec-nmap", "cmd/asec-adb-relay", "cmd/asec-adb-broker", "cmd/asec-adb", "cmd/asec-android-surface"}},
+		{"Dockerfile.mcp-rea", []string{"cmd/asec-mcp-bridge", "cmd/asec-exec-wrap", "cmd/asec-adb-broker", "cmd/asec-adb"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.dockerfile, func(t *testing.T) {
