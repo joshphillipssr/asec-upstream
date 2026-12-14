@@ -24,6 +24,12 @@ const (
 	EnvEgressNet     = "ASEC_EGRESS_NET"
 	EnvRunnerBackend = "ASEC_RUNNER_BACKEND"
 
+	// Docker worker memory limits, in MiB.
+	EnvWorkerMemoryMiB     = "ASEC_WORKER_MEMORY_MIB"
+	DefaultWorkerMemoryMiB = 2048
+	MinWorkerMemoryMiB     = 512
+	MaxWorkerMemoryMiB     = 32768
+
 	BackendDocker     = "docker"
 	BackendKubernetes = "kubernetes"
 
