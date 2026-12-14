@@ -34,9 +34,11 @@ COPY go.mod go.sum ./
 COPY android/ ./android/
 COPY cmd/asec-exec-wrap/ ./cmd/asec-exec-wrap/
 COPY cmd/asec-nmap/ ./cmd/asec-nmap/
+COPY cmd/asec-adb-relay/ ./cmd/asec-adb-relay/
 COPY cmd/asec-android-surface/ ./cmd/asec-android-surface/
 RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/asec-exec-wrap ./cmd/asec-exec-wrap \
  && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/asec-nmap ./cmd/asec-nmap \
+ && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/asec-adb-relay ./cmd/asec-adb-relay \
  && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/asec-android-surface ./cmd/asec-android-surface
 
 FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
@@ -67,6 +69,10 @@ RUN chmod 0755 /usr/local/bin/asec-exec-wrap
 # /usr/local/bin comes before /usr/bin, and the stock /usr/bin/nmap has no route.
 COPY --from=wrap-build /out/asec-nmap /usr/local/bin/nmap
 RUN chmod 0755 /usr/local/bin/nmap
+
+# Worker-side ADB relay: SOCKS5 CONNECT through the task egress proxy (cmd/asec-adb-relay).
+COPY --from=wrap-build /out/asec-adb-relay /usr/local/bin/asec-adb-relay
+RUN chmod 0755 /usr/local/bin/asec-adb-relay
 
 # Offline APK static surface extraction (cmd/asec-android-surface).
 COPY --from=wrap-build /out/asec-android-surface /usr/local/bin/asec-android-surface

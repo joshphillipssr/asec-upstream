@@ -167,6 +167,7 @@ services:
       ASEC_WORKER_KVM: ${ASEC_WORKER_KVM:-}
       ASEC_WORKER_KVM_GID: ${ASEC_WORKER_KVM_GID:-}
       ASEC_WORKER_MEMORY_MIB: ${ASEC_WORKER_MEMORY_MIB:-}
+      ASEC_ADB_ENDPOINTS: ${ASEC_ADB_ENDPOINTS:-}
       # Recording proxy on capture-net. While traffic capture is on, each task's
       # egress proxy joins that network, checks a request against the task scope
       # first, then sends it through here to be recorded. Set to an empty value
