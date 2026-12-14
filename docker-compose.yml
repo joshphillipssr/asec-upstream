@@ -101,6 +101,7 @@ services:
       # Agent execution runs in disposable per-task worker containers. The
       # runner is part of this compose file; its token must be set in .env.
       ASEC_SANDBOX: ${ASEC_SANDBOX:-required}
+      ASEC_STATEFUL_GUARD: ${ASEC_STATEFUL_GUARD:-on}
       # Opt-in tmux-backed interactive PTY sessions inside worker containers (off by default).
       # Note: container isolation, egress proxy, and target gate remain active, but Bash-only
       # argv rules and the built-in "Pipe into a shell" rule do not inspect shell_send input.
@@ -177,6 +178,8 @@ services:
       ASEC_TASK_NET_PREFIX: ${ASEC_TASK_NET_PREFIX:-asec-task-}
       ASEC_EGRESS_NET: ${ASEC_EGRESS_NET:-egress-net}
       ASEC_TASK_DNS: ${ASEC_TASK_DNS:-}
+      ASEC_WORKER_KVM: ${ASEC_WORKER_KVM:-}
+      ASEC_WORKER_KVM_GID: ${ASEC_WORKER_KVM_GID:-}
       # Recording proxy on capture-net. While traffic capture is on, each task's
       # egress proxy joins that network, checks a request against the task scope
       # first, then sends it through here to be recorded. Set to an empty value
