@@ -79,6 +79,7 @@ services:
       ASEC_LLM_PRIVATE_ENDPOINTS: ${ASEC_LLM_PRIVATE_ENDPOINTS:-}
       ASEC_NOTIFY_PRIVATE_ENDPOINTS: ${ASEC_NOTIFY_PRIVATE_ENDPOINTS:-}
       ASEC_ADB_ENDPOINTS: ${ASEC_ADB_ENDPOINTS:-}
+      ASEC_ADB_SERIAL: ${ASEC_ADB_SERIAL:-}
       ASEC_JWT_KEY_DIR: /app/keys
       # Optional: key for secrets at rest; empty = keys/secret.key (generated at first start).
       ASEC_SECRET_KEY: ${ASEC_SECRET_KEY:-}

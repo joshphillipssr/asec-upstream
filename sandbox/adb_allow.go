@@ -3,6 +3,7 @@ package sandbox
 import (
 	"net"
 	"net/netip"
+	"os"
 	"strconv"
 	"strings"
 
@@ -91,6 +92,21 @@ func FormatADBAllowEndpoints(eps []netip.AddrPort) string {
 		parts = append(parts, ep.String())
 	}
 	return strings.Join(parts, ",")
+}
+
+// ADBDeviceConfigured reports whether the current process has both at least one
+// valid ADB endpoint (ASEC_ADB_ENDPOINTS) and a valid pinned device serial
+// (ASEC_ADB_SERIAL) configured in its environment. This checks static
+// configuration only (not live ADB reachability): when true, device-required
+// Android frontier cells participate in coverage-mode completion checks rather
+// than being auto-skipped, and an operator can waive them if the device is
+// unavailable.
+func ADBDeviceConfigured() bool {
+	eps, _ := ParseADBAllowEndpoints(os.Getenv("ASEC_ADB_ENDPOINTS"))
+	if len(eps) == 0 {
+		return false
+	}
+	return ValidADBSerial(strings.TrimSpace(os.Getenv("ASEC_ADB_SERIAL")))
 }
 
 // IsADBEndpoint reports whether addr and port are one of the policy's exact
