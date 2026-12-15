@@ -6,6 +6,7 @@ COPY go.mod go.sum ./
 COPY sandbox/ ./sandbox/
 COPY internal/managementnet/ ./internal/managementnet/
 COPY cmd/asec-mcp-bridge/ ./cmd/asec-mcp-bridge/
+COPY landlock/ ./landlock/
 COPY cmd/asec-exec-wrap/ ./cmd/asec-exec-wrap/
 COPY cmd/asec-adb-broker/ ./cmd/asec-adb-broker/
 COPY cmd/asec-adb/ ./cmd/asec-adb/
