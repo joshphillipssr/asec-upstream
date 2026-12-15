@@ -7,19 +7,16 @@
 #
 # Environment:
 #   ASEC_JWT_KEY_DIR  Key directory containing jwt.key and secret.key (default: ./keys)
-#   ASEC_PG_DSN       PostgreSQL DSN for atomic DB secret re-encryption & session invalidation
+#   ASEC_PG_DSN       PostgreSQL DSN (or ASEC_PG_HOST/USER/DBNAME/PASSWORD, ASEC_CONFIG)
 #   ASEC_BIN          Path to the asec binary (default: auto-detected or `go run ./cmd/asec`)
 #
 # Guarantees:
 #   1. Tightens KEY_DIR to 0700 and creates staged keys with umask 077 (0600).
-#   2. When a database DSN is configured (and --files-only is not set), decrypts
-#      all encrypted DB columns with the old secret.key, re-encrypts them with
-#      the new secret.key, and increments auth.password_version in ONE atomic
-#      PostgreSQL transaction BEFORE moving the new secret.key into place.
-#      If the DB transaction fails, neither key file is replaced.
+#   2. When a database config is set (and --files-only is not set), re-encrypts
+#      all sealed DB values and bumps auth.password_version BEFORE moving
+#      secret.key into place; fails closed if secret.key exists without DB config.
 #   3. Replaces jwt.key and secret.key via POSIX atomic rename (mv within KEY_DIR).
-#   4. Invalidates every existing JWT session (new signing key + bumped auth.password_version).
-#      Restart the asec server process/container after rotation so it reloads jwt.key & secret.key.
+#   4. Invalidates existing JWT sessions; restart asec to load the new keys.
 set -euo pipefail
 umask 077
 
@@ -29,7 +26,7 @@ ASEC_BIN="${ASEC_BIN:-}"
 FILES_ONLY=0
 
 usage() {
-  sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 while [ $# -gt 0 ]; do
@@ -81,8 +78,30 @@ chmod 0600 "$TMP_JWT"
 gen_secret_key > "$TMP_SECRET"
 chmod 0600 "$TMP_SECRET"
 
+has_db_config() {
+  [ -n "$DSN" ] \
+    || [ -n "${ASEC_PG_HOST:-}" ] \
+    || [ -n "${ASEC_PG_USER:-}" ] \
+    || [ -n "${ASEC_PG_DBNAME:-}" ] \
+    || [ -n "${ASEC_CONFIG:-}" ]
+}
+
+run_rotate_db() {
+  if [ -n "$DSN" ]; then
+    export ASEC_PG_DSN="$DSN"
+  fi
+  if [ -n "$ASEC_BIN" ]; then
+    "$ASEC_BIN" -rotate-secrets -rotate-old-secret-file "$OLD_SECRET_FOR_DB" -rotate-new-secret-file "$TMP_SECRET"
+  elif command -v asec >/dev/null 2>&1; then
+    asec -rotate-secrets -rotate-old-secret-file "$OLD_SECRET_FOR_DB" -rotate-new-secret-file "$TMP_SECRET"
+  else
+    REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+    (cd "$REPO_ROOT" && go run ./cmd/asec -rotate-secrets -rotate-old-secret-file "$OLD_SECRET_FOR_DB" -rotate-new-secret-file "$TMP_SECRET")
+  fi
+}
+
 # Re-encrypt DB secrets and invalidate active sessions BEFORE replacing secret.key on disk.
-if [ "$FILES_ONLY" -eq 0 ] && [ -n "$DSN" ]; then
+if [ "$FILES_ONLY" -eq 0 ] && has_db_config; then
   if [ -f "$SECRET_PATH" ]; then
     OLD_SECRET_FOR_DB="$SECRET_PATH"
   else
@@ -90,17 +109,11 @@ if [ "$FILES_ONLY" -eq 0 ] && [ -n "$DSN" ]; then
     # so backfill/session invalidation still runs atomically.
     OLD_SECRET_FOR_DB="$TMP_SECRET"
   fi
-  if [ -n "$ASEC_BIN" ]; then
-    ASEC_PG_DSN="$DSN" "$ASEC_BIN" -rotate-secrets       -rotate-old-secret-file "$OLD_SECRET_FOR_DB"       -rotate-new-secret-file "$TMP_SECRET"
-  elif command -v asec >/dev/null 2>&1; then
-    ASEC_PG_DSN="$DSN" asec -rotate-secrets       -rotate-old-secret-file "$OLD_SECRET_FOR_DB"       -rotate-new-secret-file "$TMP_SECRET"
-  else
-    REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-    (cd "$REPO_ROOT" && ASEC_PG_DSN="$DSN" go run ./cmd/asec -rotate-secrets       -rotate-old-secret-file "$OLD_SECRET_FOR_DB"       -rotate-new-secret-file "$TMP_SECRET")
-  fi
+  run_rotate_db
 elif [ "$FILES_ONLY" -eq 0 ] && [ -f "$SECRET_PATH" ]; then
-  echo "[rotate-secrets] WARN: ASEC_PG_DSN/--dsn not set; rotating key files only." >&2
-  echo "[rotate-secrets] WARN: If PostgreSQL holds enc:v1:* rows sealed with the old secret.key, re-run with --dsn or restore the old secret.key before starting asec." >&2
+  echo "[rotate-secrets] ERROR: existing $SECRET_PATH will not be overwritten without database re-encryption." >&2
+  echo "[rotate-secrets] ERROR: pass --dsn / ASEC_PG_DSN (or set ASEC_PG_HOST/ASEC_CONFIG), or pass --files-only to replace key files without updating PostgreSQL." >&2
+  exit 1
 fi
 
 # Atomic POSIX rename into place; sync directory metadata if python3 is available.
