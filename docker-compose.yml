@@ -88,6 +88,7 @@ services:
       # disables it. Cost: about 154 bytes per tool result plus one system note.
       ASEC_UNTRUSTED_BOUNDARY: ${ASEC_UNTRUSTED_BOUNDARY:-}
       ASEC_UPDATE_CHECK: ${ASEC_UPDATE_CHECK:-}
+      ASEC_DNSLOG_POLL_INTERVAL: ${ASEC_DNSLOG_POLL_INTERVAL:-}
       # Noise profile for target requests: off (default) | quiet | balanced | aggressive.
       ASEC_NOISE_PROFILE: ${ASEC_NOISE_PROFILE:-}
       ASEC_TARGET_USER_AGENT: ${ASEC_TARGET_USER_AGENT:-}

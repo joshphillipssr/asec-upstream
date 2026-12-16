@@ -88,6 +88,7 @@ services:
       # Untrusted-output boundary: on by default (empty = on); set 0 to disable.
       ASEC_UNTRUSTED_BOUNDARY: ${ASEC_UNTRUSTED_BOUNDARY:-}
       ASEC_UPDATE_CHECK: ${ASEC_UPDATE_CHECK:-}
+      ASEC_DNSLOG_POLL_INTERVAL: ${ASEC_DNSLOG_POLL_INTERVAL:-}
       # Noise profile for target requests: off (default) | quiet | balanced | aggressive.
       ASEC_NOISE_PROFILE: ${ASEC_NOISE_PROFILE:-}
       ASEC_TARGET_USER_AGENT: ${ASEC_TARGET_USER_AGENT:-}
