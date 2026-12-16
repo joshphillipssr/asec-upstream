@@ -1305,11 +1305,17 @@ build the three images:
 Manual, from a source checkout:
 
 ```bash
-# Put ASEC_RUNNER_TOKEN=$(openssl rand -hex 32) in .env once.
+# Set ASEC_RUNNER_TOKEN in .env once: paste after ASEC_RUNNER_TOKEN= what the
+# next command prints. Compose runs no command it finds in .env.
+openssl rand -hex 32
 docker compose build asec asec-runner
 docker compose --profile build-only build asec-worker asec-egress-proxy
 docker compose up -d
 ```
+
+A `.env` line such as `ASEC_RUNNER_TOKEN=$(openssl rand -hex 32)` would make those
+very characters the token, the same on every installation. The panel and
+`asec-runner` refuse to start with a token that holds `$(` or `${`.
 
 From the published images:
 
