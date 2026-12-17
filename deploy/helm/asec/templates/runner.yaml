@@ -170,6 +170,8 @@ spec:
               value: {{ .Values.sandbox.worker.cpuLimit | quote }}
             - name: ASEC_KUBE_WORKER_MEMORY_LIMIT
               value: {{ .Values.sandbox.worker.memoryLimit | quote }}
+            - name: ASEC_LANDLOCK
+              value: {{ .Values.sandbox.landlock | default "enforce" | quote }}
             - name: ASEC_KUBE_DNS_NAMESPACE
               value: {{ .Values.sandbox.dns.namespace | quote }}
             - name: ASEC_KUBE_DNS_LABELS
