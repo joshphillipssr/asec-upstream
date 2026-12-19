@@ -486,6 +486,34 @@ func TestComposeLandlockSettings(t *testing.T) {
 	}
 }
 
+func TestComposeCostBudgetEnvForwarding(t *testing.T) {
+	wantVars := []string{
+		"ASEC_TASK_BUDGET_COST",
+		"ASEC_TASK_BUDGET_USD",
+		"ASEC_INTENT_BUDGET_COST",
+		"ASEC_INTENT_BUDGET_USD",
+	}
+	for _, file := range []string{"docker-compose.yml", "docker-compose.ghcr.yml"} {
+		raw, err := os.ReadFile("../" + file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var project struct {
+			Services map[string]struct{ Environment map[string]string }
+		}
+		if err := yaml.Unmarshal(raw, &project); err != nil {
+			t.Fatalf("%s: %v", file, err)
+		}
+		env := project.Services["asec"].Environment
+		for _, k := range wantVars {
+			want := "${" + k + ":-}"
+			if got := env[k]; got != want {
+				t.Errorf("%s: asec environment %s = %q, want %q", file, k, got, want)
+			}
+		}
+	}
+}
+
 // TestComposeRunnerSocketIsConfigurable covers the rootless Podman case (#742):
 // the host side follows ASEC_DOCKER_SOCK while the in-container path does not.
 func TestComposeRunnerSocketIsConfigurable(t *testing.T) {
