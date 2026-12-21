@@ -25,7 +25,7 @@ services:
       ASEC_JEPA_MODE: ${ASEC_JEPA_MODE:-shadow}
       ASEC_JEPA_URL: http://jepa:8790
       ASEC_JEPA_TOKEN: ${ASEC_JEPA_TOKEN:?Please set ASEC_JEPA_TOKEN in .env}
-      ASEC_JEPA_RECORD: ${ASEC_JEPA_RECORD:-true}
+      ASEC_JEPA_RECORD: ${ASEC_JEPA_RECORD:-false}
       # Empty: the panel's defaults (25ms, 1, 0.5).
       ASEC_JEPA_TIMEOUT: ${ASEC_JEPA_TIMEOUT:-}
       ASEC_JEPA_TAU_SURPRISE: ${ASEC_JEPA_TAU_SURPRISE:-}
