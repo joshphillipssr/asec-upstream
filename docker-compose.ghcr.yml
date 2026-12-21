@@ -101,6 +101,7 @@ services:
       # first start).
       ASEC_SECRET_KEY: ${ASEC_SECRET_KEY:-}
       ASEC_TRUSTED_PROXIES: ${ASEC_TRUSTED_PROXIES:-}
+      ASEC_FRAME_ANCESTORS: ${ASEC_FRAME_ANCESTORS:-}
       # Untrusted-output boundary: on by default (empty = on); set 0 to disable.
       ASEC_UNTRUSTED_BOUNDARY: ${ASEC_UNTRUSTED_BOUNDARY:-}
       ASEC_UPDATE_CHECK: ${ASEC_UPDATE_CHECK:-}

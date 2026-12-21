@@ -99,6 +99,7 @@ services:
       # Optional: key for secrets at rest; empty = keys/secret.key (generated at first start).
       ASEC_SECRET_KEY: ${ASEC_SECRET_KEY:-}
       ASEC_TRUSTED_PROXIES: ${ASEC_TRUSTED_PROXIES:-}
+      ASEC_FRAME_ANCESTORS: ${ASEC_FRAME_ANCESTORS:-}
       # Untrusted-output boundary: on by default (empty = on); ASEC_UNTRUSTED_BOUNDARY=0 in .env
       # disables it. Cost: about 154 bytes per tool result plus one system note.
       ASEC_UNTRUSTED_BOUNDARY: ${ASEC_UNTRUSTED_BOUNDARY:-}
