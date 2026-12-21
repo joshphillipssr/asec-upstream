@@ -504,6 +504,11 @@ mode. [Interactive results](docs/LANDLOCK.md#interactive-sessions) include
 `landlock_warning` when the worker reports degraded enforcement. Set
 `ASEC_LANDLOCK=required` if workers must refuse to run without Landlock.
 
+Changing the mode replaces existing workers at each task's next command.
+For immediate enforcement, stop and remove the affected workers during the
+upgrade. Their background processes and interactive sessions otherwise
+keep the old policy. See the [Landlock upgrade steps](docs/LANDLOCK.md#upgrading).
+
 ```bash
 docker compose -f docker-compose.ghcr.yml --profile build-only pull
 # --profile build-only also updates asec-worker and asec-egress-proxy, which the
