@@ -42,6 +42,8 @@ done
 
 mkdir -p "$KEY_DIR"
 chmod 0700 "$KEY_DIR"
+# The `go run` fallback runs from the repository root, where a relative path names another directory.
+KEY_DIR="$(CDPATH='' cd -- "$KEY_DIR" && pwd)"
 
 JWT_PATH="$KEY_DIR/jwt.key"
 SECRET_PATH="$KEY_DIR/secret.key"
@@ -96,6 +98,10 @@ run_rotate_db() {
     asec -rotate-secrets -rotate-old-secret-file "$OLD_SECRET_FOR_DB" -rotate-new-secret-file "$TMP_SECRET"
   else
     REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+    if [ -f "${ASEC_CONFIG:-}" ]; then
+      ASEC_CONFIG="$(CDPATH='' cd -- "$(dirname -- "$ASEC_CONFIG")" && pwd)/$(basename -- "$ASEC_CONFIG")"
+      export ASEC_CONFIG
+    fi
     (cd "$REPO_ROOT" && go run ./cmd/asec -rotate-secrets -rotate-old-secret-file "$OLD_SECRET_FOR_DB" -rotate-new-secret-file "$TMP_SECRET")
   fi
 }
