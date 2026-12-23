@@ -108,6 +108,10 @@ services:
       # Noise profile for target requests: off (default) | quiet | balanced | aggressive.
       ASEC_NOISE_PROFILE: ${ASEC_NOISE_PROFILE:-}
       ASEC_TARGET_USER_AGENT: ${ASEC_TARGET_USER_AGENT:-}
+      # Slow down on a host that answers with rate limits (default on; off to disable).
+      ASEC_TARGET_BACKOFF: ${ASEC_TARGET_BACKOFF:-}
+      # "Not found" answers in a row that mark a sterile path sweep (default 400; off to disable).
+      ASEC_NOT_FOUND_STORM: ${ASEC_NOT_FOUND_STORM:-}
       # Opt-in shared browser with live view and operator take-over (Function -> Browser),
       # for CAPTCHAs, 2FA and interactive logins. Default off; see README.
       ASEC_SHARED_BROWSER: ${ASEC_SHARED_BROWSER:-}
