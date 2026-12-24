@@ -1,0 +1,29 @@
+name: sanitize-upstream
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+  # The rewritten history contains upstream's .github/workflows/* files, and
+  # GitHub refuses a push that creates or updates a workflow file without this
+  # permission - for the workflow's own GITHUB_TOKEN as much as for a PAT.
+  workflows: write
+concurrency:
+  group: sanitize-upstream
+  cancel-in-progress: false
+jobs:
+  sanitize:
+    runs-on: ubuntu-latest
+    env:
+      REPO: ${{ github.repository }}
+      UPSTREAM_URL: https://github.com/BaaRai/ARTEX.git
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Checkout sanitiser tooling
+        uses: actions/checkout@v4
+        with:
+          path: tooling
+          ref: sanitiser
+      - name: Rewrite and publish
+        run: tooling/sanitise.sh

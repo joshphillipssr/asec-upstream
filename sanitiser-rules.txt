@@ -1,0 +1,6 @@
+github.com/BaaRai/ARTEX==>github.com/JoshSr-AI/aegis-secops-console
+ghcr.io/baarai/artex==>ghcr.io/joshsr-ai/aegis-secops-console
+github.com/Autumn-27/artex==>github.com/JoshSr-AI/aegis-secops-console
+ARTEX==>ASEC
+Artex==>Asec
+regex:(?<!Cle)(?<!cle)artex==>asec
