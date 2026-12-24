@@ -39,6 +39,14 @@ Actions tab:
 4. publish `downstream` with an explicit lease;
 5. sync upstream → `main`, fast-forward only.
 
+The sanitised output excludes upstream's `.github/workflows` - upstream's own CI
+and image-release definitions, which are not part of the product source. GitHub
+refuses a push that writes a workflow file from a `GITHUB_TOKEN`, a push to the
+published branch would otherwise fire upstream's CI in this mirror on every
+run, and upstream's `release.yml` builds and pushes images on a `v*` tag, which
+must never fire in our repositories. The verbatim upstream tree, those files
+included, is preserved byte-exactly on `main`.
+
 There is one published branch. The rewritten tree used to be published as
 `sanitized` and then promoted to `downstream`, but the two branches always held
 identical content and the promotion happened in the same run, so the gate between

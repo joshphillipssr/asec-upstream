@@ -159,6 +159,7 @@ fork: deployment
 |---|---|---|
 | upstream `main` | mirror `main` | Fast-forward only, verbatim. The mirror's `main` must equal upstream's `main`, object for object. |
 | mirror `main` | mirror `downstream` | Machine-owned, produced by the rewrite and the stamped templates. This is the only branch that may be reset |
+| mirror `downstream` exclusions | `.github/workflows` | Upstream's own CI and image-release definitions are not part of the product source and are excluded from the sanitised output. The verbatim upstream tree, those files included, is preserved byte-exactly on the mirror's `main` branch. |
 | mirror `sanitized` | *removed* | The rewritten upstream was published as `sanitized` and promoted to `downstream`. The two branches always held identical content and the promotion ran in the same job, so the gate between them was a formality rather than a control. The branch has been removed and `downstream` is published directly. |
 | mirror `downstream` | the single published branch | Machine-owned: the rewritten upstream plus the stamped templates, published with an explicit lease after the strict residual gate passes. **This is the only branch the fork consumes.** |
 | fork `upstream` | fork `development` | The sanitised tree plus this fork's own delta, applied through reviewed pull requests that preserve the fork differences. `development` is the branch that is built and validated. |

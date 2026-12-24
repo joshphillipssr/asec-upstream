@@ -59,8 +59,22 @@ echo "[sanitise] rewriting history"
 # be EXPORTED - merely assigning it is not enough, and an unexported variable
 # makes the callback abort the rewrite with exit 2 instead of rewriting nothing.
 export SANITISER_RULES_FILE="$RULES"
+# Upstream's .github/workflows are EXCLUDED from the sanitised output. They are
+# upstream's own CI and image-release definitions, inherited verbatim by the
+# rewrite - the sanitiser introduces none of its own here - and they are not
+# part of the product source:
+#   - GitHub refuses a push that creates or updates a workflow file from a
+#     GITHUB_TOKEN, so the publish could not be done with the workflow's own
+#     token at all.
+#   - Every push to the published branch would fire upstream's CI in this
+#     mirror.
+#   - upstream's release.yml builds and pushes images on a v* tag, and that must
+#     never fire in our repositories.
+# The verbatim upstream tree, those files included, is preserved byte-exactly on
+# the mirror's main branch, which is a plain mirror of upstream.
 git filter-repo --force --refs refs/heads/main \
   --replace-text "$RULES" \
+  --path .github/workflows --invert-paths \
   --blob-callback "$BLOB_CALLBACK" \
   --filename-callback 'return filename.replace(b"ARTEX", b"ASEC").replace(b"Artex", b"Asec").replace(b"artex", b"asec")' \
   --message-callback 'msg = message; msg = msg.replace(b"ARTEX", b"ASEC").replace(b"Artex", b"Asec").replace(b"artex", b"asec"); return msg'
