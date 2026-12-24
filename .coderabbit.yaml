@@ -1,8 +1,0 @@
-reviews:
-  profile: chill
-  request_changes_workflow: false
-  high_level_summary: false
-  poem: false
-  auto_review:
-    enabled: true
-    drafts: false
