@@ -9,13 +9,20 @@ on:
 # PAT.
 permissions:
   contents: write
-  workflows: write
 concurrency:
   group: sanitize-upstream
   cancel-in-progress: false
 jobs:
   sanitize:
     runs-on: ubuntu-latest
+    # The rewritten history contains upstream's .github/workflows/* files, and
+    # GitHub refuses a push that creates or updates a workflow file without this
+    # permission - for the workflow's own GITHUB_TOKEN as much as for a PAT.
+    # The workflows permission is only accepted at job level, not in the
+    # workflow-level block above.
+    permissions:
+      contents: write
+      workflows: write
     env:
       REPO: ${{ github.repository }}
       UPSTREAM_URL: https://github.com/BaaRai/ARTEX.git
