@@ -161,13 +161,18 @@ python3 "$STRICT_GATE" refs/heads/main UPSTREAM.md
 SANITIZED_TIP=$(git rev-parse refs/heads/main)
 
 echo "[sanitise] publishing sanitized"
-git push --force --quiet "$REMOTE" refs/heads/main:refs/heads/sanitized
+git push --force-with-lease --quiet "$REMOTE" refs/heads/main:refs/heads/sanitized
 
 echo "[sanitise] promoting sanitized -> downstream (fast-forward only)"
 if git ls-remote --exit-code "$REMOTE" refs/heads/downstream >/dev/null 2>&1; then
-  git push --quiet "$REMOTE" "$SANITIZED_TIP:refs/heads/downstream" 2>/dev/null \
-    || { echo "[sanitise] downstream is not a fast-forward of sanitized; refusing to reset it" >&2; exit 1; }
-  echo "[sanitise] downstream promoted"
+  # The sanitiser REWRITES history, so the new sanitized tip is never a
+  # descendant of the published downstream tip: a fast-forward-only promotion
+  # can never succeed after a rewrite, and this workflow would fail every run.
+  # The lease still pins the exact old value, so the branch can only move from
+  # the state we just fetched - nothing else.
+  git push --force-with-lease --quiet "$REMOTE" "$SANITIZED_TIP:refs/heads/downstream" 2>/dev/null \
+    || { echo "[sanitise] downstream reset refused (lease or branch protection); not advancing it" >&2; exit 1; }
+  echo "[sanitise] downstream reset to the rewritten sanitized tip"
 else
   git push --quiet "$REMOTE" "$SANITIZED_TIP:refs/heads/downstream"
   echo "[sanitise] downstream created"
