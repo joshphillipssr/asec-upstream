@@ -161,7 +161,12 @@ python3 "$STRICT_GATE" refs/heads/main UPSTREAM.md
 SANITIZED_TIP=$(git rev-parse refs/heads/main)
 
 echo "[sanitise] publishing sanitized"
-git push --force-with-lease --quiet "$REMOTE" refs/heads/main:refs/heads/sanitized
+# --force-with-lease needs an explicit expected value here: the script fetches
+# the published refs into refs/remotes/target/* but pushes to $REMOTE, so git
+# cannot find the remote-tracking ref it would otherwise use and refuses the
+# push with "stale info".
+SANITIZED_OLD=$(git rev-parse --verify --quiet refs/remotes/target/sanitized || echo "")
+git push --force-with-lease="refs/heads/sanitized:$SANITIZED_OLD" --quiet "$REMOTE" refs/heads/main:refs/heads/sanitized
 
 echo "[sanitise] promoting sanitized -> downstream (fast-forward only)"
 if git ls-remote --exit-code "$REMOTE" refs/heads/downstream >/dev/null 2>&1; then
@@ -170,7 +175,8 @@ if git ls-remote --exit-code "$REMOTE" refs/heads/downstream >/dev/null 2>&1; th
   # can never succeed after a rewrite, and this workflow would fail every run.
   # The lease still pins the exact old value, so the branch can only move from
   # the state we just fetched - nothing else.
-  git push --force-with-lease --quiet "$REMOTE" "$SANITIZED_TIP:refs/heads/downstream" 2>/dev/null \
+  DOWNSTREAM_OLD=$(git rev-parse --verify --quiet refs/remotes/target/downstream || echo "")
+  git push --force-with-lease="refs/heads/downstream:$DOWNSTREAM_OLD" --quiet "$REMOTE" "$SANITIZED_TIP:refs/heads/downstream" 2>/dev/null \
     || { echo "[sanitise] downstream reset refused (lease or branch protection); not advancing it" >&2; exit 1; }
   echo "[sanitise] downstream reset to the rewritten sanitized tip"
 else
