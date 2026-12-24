@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/JoshSr-AI/aegis-secops-console/internal/proxyguard"
 	"github.com/JoshSr-AI/aegis-secops-console/traffic/hookvm"
 	"github.com/JoshSr-AI/aegis-secops-console/traffic/rewrite"
 )
@@ -385,7 +386,7 @@ func (s *HookSet) commitRequest(h *compiledHook, origReq rewrite.Request, origRe
 
 	// 1. Method
 	if vmReq.Method != origReq.Method {
-		if !rewrite.ValidToken(vmReq.Method) || strings.EqualFold(vmReq.Method, http.MethodConnect) {
+		if !rewrite.ValidToken(vmReq.Method) || strings.EqualFold(vmReq.Method, http.MethodConnect) || proxyguard.EchoMethod(vmReq.Method) {
 			return origReq, origResp, nil, "forbidden_method"
 		}
 		nextReq.Method = vmReq.Method
