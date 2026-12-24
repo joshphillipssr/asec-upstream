@@ -10,7 +10,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/JoshSr-AI/aegis-secops-console/traffic"
 	"github.com/JoshSr-AI/aegis-secops-console/wire"
@@ -45,8 +44,7 @@ func startAgentWAFServer(t *testing.T, keyword string) *agentWAFServer {
 			go func() {
 				defer s.wg.Done()
 				defer conn.Close()
-				_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
-				data, _ := io.ReadAll(conn)
+				data := readSent(conn)
 				if len(data) == 0 {
 					return
 				}
