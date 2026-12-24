@@ -76,7 +76,7 @@ git filter-repo --force --refs refs/heads/main \
   --replace-text "$RULES" \
   --path .github/workflows --invert-paths \
   --blob-callback "$BLOB_CALLBACK" \
-  --filename-callback 'return filename.replace(b"ARTEX", b"ASEC").replace(b"Artex", b"Asec").replace(b"artex", b"asec")' \
+  --filename-callback 'if filename is None: return None; return filename.replace(b"ARTEX", b"ASEC").replace(b"Artex", b"Asec").replace(b"artex", b"asec")' \
   --message-callback 'msg = message; msg = msg.replace(b"ARTEX", b"ASEC").replace(b"Artex", b"Asec").replace(b"artex", b"asec"); return msg'
 REWRITTEN_TIP=$(git rev-parse refs/heads/main)
 echo "[sanitise] rewritten tip: $REWRITTEN_TIP"
