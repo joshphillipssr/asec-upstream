@@ -22,7 +22,6 @@ jobs:
     # workflow-level block above.
     permissions:
       contents: write
-      workflows: write
     env:
       REPO: ${{ github.repository }}
       UPSTREAM_URL: https://github.com/BaaRai/ARTEX.git
