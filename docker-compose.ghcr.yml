@@ -142,6 +142,9 @@ services:
       # Agent execution runs in disposable per-task worker containers. The
       # sandbox images are published beside the panel image.
       ASEC_SANDBOX: ${ASEC_SANDBOX:-required}
+      ASEC_STATEFUL_GUARD: ${ASEC_STATEFUL_GUARD:-on}
+      ASEC_STATEFUL_LEASE_TTL_S: ${ASEC_STATEFUL_LEASE_TTL_S:-}
+      ASEC_SANDBOX_INTERACTIVE_SHELL: ${ASEC_SANDBOX_INTERACTIVE_SHELL:-}
       ASEC_RUNNER_URL: ${ASEC_RUNNER_URL:-http://asec-runner:8789}
       ASEC_RUNNER_TOKEN: ${ASEC_RUNNER_TOKEN:?Please set ASEC_RUNNER_TOKEN in .env}
     ports:
@@ -209,6 +212,7 @@ services:
       ASEC_LANDLOCK: ${ASEC_LANDLOCK:-enforce}
       ASEC_EGRESS_NET: ${ASEC_EGRESS_NET:-egress-net}
       ASEC_TASK_DNS: ${ASEC_TASK_DNS:-}
+      ASEC_TASK_EXTRA_HOSTS: ${ASEC_TASK_EXTRA_HOSTS:-}
       ASEC_WORKER_KVM: ${ASEC_WORKER_KVM:-}
       ASEC_WORKER_KVM_GID: ${ASEC_WORKER_KVM_GID:-}
       ASEC_WORKER_MEMORY_MIB: ${ASEC_WORKER_MEMORY_MIB:-}
