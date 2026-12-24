@@ -25,7 +25,11 @@ jobs:
     env:
       REPO: ${{ github.repository }}
       UPSTREAM_URL: https://github.com/BaaRai/ARTEX.git
-      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # The publish pushes rewrite history and carry .github/workflows/* files.
+      # GitHub refuses a GITHUB_TOKEN that writes a workflow file in this
+      # repository, and the permissions key for it is not accepted by the
+      # workflow parser here, so the publish uses a credential that may.
+      GITHUB_TOKEN: ${{ secrets.PUBLISH_TOKEN }}
     steps:
       - name: Checkout sanitiser tooling
         uses: actions/checkout@v4
