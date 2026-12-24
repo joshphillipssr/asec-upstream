@@ -136,7 +136,7 @@ BaaRai/ARTEX  (upstream, public)
 mirror: main
      |  git filter-repo rewrite (--refs refs/heads/main)
      v
-mirror: sanitized ---- promote, fast-forward only ----> mirror: downstream
+mirror: downstream   (the single published branch: rewritten, stamped, gate-passed)
      |                                                        |
      |  machine-owned; the only branch that may be reset        |  fast-forward only
      v                                                        v
@@ -158,9 +158,9 @@ fork: deployment
 | From | To | Rule |
 |---|---|---|
 | upstream `main` | mirror `main` | Fast-forward only, verbatim. The mirror's `main` must equal upstream's `main`, object for object. |
-| mirror `main` | mirror `sanitized` | Machine-owned, produced by the rewrite. This is the only branch the sanitiser may reset. |
-| mirror `sanitized` | mirror `downstream` | Fast-forward only. `downstream` is the branch the fork consumes. A reset here is a deliberate, one-time decision and is never done by the workflow. |
-| mirror `downstream` | fork `upstream` | Fast-forward only, performed by the fork's `sync-upstream-mirror` workflow. On divergence it refuses to reset and stops. |
+| mirror `main` | mirror `downstream` | Machine-owned, produced by the rewrite and the stamped templates. This is the only branch that may be reset |
+| mirror `sanitized` | *removed* | The rewritten upstream was published as `sanitized` and promoted to `downstream`. The two branches always held identical content and the promotion ran in the same job, so the gate between them was a formality rather than a control. The branch has been removed and `downstream` is published directly. |
+| mirror `downstream` | the single published branch | Machine-owned: the rewritten upstream plus the stamped templates, published with an explicit lease after the strict residual gate passes. **This is the only branch the fork consumes.** |
 | fork `upstream` | fork `development` | The sanitised tree plus this fork's own delta, applied through reviewed pull requests that preserve the fork differences. `development` is the branch that is built and validated. |
 | fork `development` | fork `production` | A separate, reviewed promotion. `production` is the release source; the container image is published from it. |
 | fork `production` | fork `deployment` | Records an approved immutable artefact (`image@sha256:…`, source SHA, platform, publication receipt). It does not rebuild and does not activate anything. |
@@ -196,7 +196,7 @@ The proof, as measured:
 |---|---|
 | Upstream input | `b750e3f2b4c3ceb1ba9eae572e23b9df638911f5` |
 | Rewritten tip | `cf5462ee56df4475790eb8214889720a874033f2` |
-| Published `sanitized` tip | `cf5462ee56df4475790eb8214889720a874033f2` |
+| Published `downstream` tip | `cf5462ee56df4475790eb8214889720a874033f2` |
 | Published `downstream` tip | `cf5462ee56df4475790eb8214889720a874033f2` |
 | Fork `upstream` branch tip | `cf5462ee56df4475790eb8214889720a874033f2` |
 

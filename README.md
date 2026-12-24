@@ -12,8 +12,7 @@ It is a **tool**, not a product. The product lives in
 | Branch | Content | Contract |
 |---|---|---|
 | `main` | upstream **verbatim** | fast-forward only. Fast-forwarding it is the whole point: `git rev-parse main` equals `git rev-parse BaaRai/ARTEX:main` |
-| `sanitized` | the rewritten upstream | machine-owned. The swing branch — it tracks upstream continuously and is the only branch that may be reset |
-| `downstream` | promoted from `sanitized` | fast-forward only. **This is what the fork consumes** |
+| `downstream` | the rewritten and stamped upstream | machine-owned, published by this script with an explicit lease after the strict gate passes. **This is the single published branch, and this is what the fork consumes** |
 | `sanitiser` | this branch: the workflow, the rules, the script | default branch, because GitHub only runs scheduled workflows from the default branch |
 
 ```
@@ -21,11 +20,11 @@ BaaRai/ARTEX  (upstream, public)
      │  mirrored verbatim, fast-forward
      ▼
 main ──────────────────────────  what upstream says
-     │  rewritten, 1:1
+     │  rewritten, stamped, gated
      ▼
-sanitized ──── promote ────► downstream ────► JoshSr-AI/aegis-secops-console
-     │  machine-owned, may be reset
-     └─ the swing branch
+downstream ────► JoshSr-AI/aegis-secops-console
+     │  machine-owned, may be reset with an explicit lease
+     └─ the single published branch
 ```
 
 ## What the workflow does
@@ -37,9 +36,13 @@ Actions tab:
 2. rewrite the history — the product name becomes the short form, everywhere,
    in file contents, in file and directory names, and in commit messages;
 3. **verify, and refuse to publish if anything survives**;
-4. push `sanitized`;
-5. promote `sanitized` → `downstream`, fast-forward only;
-6. sync upstream → `main`, fast-forward only.
+4. publish `downstream` with an explicit lease;
+5. sync upstream → `main`, fast-forward only.
+
+There is one published branch. The rewritten tree used to be published as
+`sanitized` and then promoted to `downstream`, but the two branches always held
+identical content and the promotion happened in the same run, so the gate between
+them was a formality rather than a control. `sanitized` has been removed.
 
 It never builds, tests, dispatches or executes upstream source. It rewrites
 text and pushes. Compilation validation happens in the consumer fork's CI, where

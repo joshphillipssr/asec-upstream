@@ -2,8 +2,10 @@
 # Maintain the sanitiser mirror.
 #
 #   main        upstream, verbatim. Fast-forward only. Our sync owns it.
-#   sanitized   the rewritten upstream. Machine-owned; may be reset.
-#   downstream  promoted from sanitized. Fast-forward only. The org fork consumes it.
+#   downstream  the rewritten and stamped upstream, published by this script with
+#               an explicit lease after the strict gate passes. Machine-owned; it
+#               may be reset because the rewrite changes every commit SHA. This
+#               is the single published branch and the org fork consumes it.
 #
 # Never builds, tests, dispatches or executes upstream source. It rewrites text
 # and pushes. Compilation validation happens in the consumer fork's CI.
@@ -158,31 +160,21 @@ esac
 echo "[sanitise] strict all-reachable-objects residual gate"
 python3 "$STRICT_GATE" refs/heads/main UPSTREAM.md
 
-SANITIZED_TIP=$(git rev-parse refs/heads/main)
+PUBLISHED_TIP=$(git rev-parse refs/heads/main)
 
-echo "[sanitise] publishing sanitized"
-# --force-with-lease needs an explicit expected value here: the script fetches
-# the published refs into refs/remotes/target/* but pushes to $REMOTE, so git
+echo "[sanitise] publishing downstream"
+# The rewrite changes every commit SHA, so the published tip is never a
+# descendant of the previous one: this branch can only be advanced by a reset,
+# and the lease is what makes that safe. It pins the exact old value, so the
+# branch can only move from the state we just fetched - nothing else.
+# --force-with-lease needs that value explicitly: the script fetches the
+# published refs into refs/remotes/target/* but pushes to $REMOTE, so git
 # cannot find the remote-tracking ref it would otherwise use and refuses the
 # push with "stale info".
-SANITIZED_OLD=$(git rev-parse --verify --quiet refs/remotes/target/sanitized || echo "")
-git push --force-with-lease="refs/heads/sanitized:$SANITIZED_OLD" --quiet "$REMOTE" refs/heads/main:refs/heads/sanitized
-
-echo "[sanitise] promoting sanitized -> downstream (fast-forward only)"
-if git ls-remote --exit-code "$REMOTE" refs/heads/downstream >/dev/null 2>&1; then
-  # The sanitiser REWRITES history, so the new sanitized tip is never a
-  # descendant of the published downstream tip: a fast-forward-only promotion
-  # can never succeed after a rewrite, and this workflow would fail every run.
-  # The lease still pins the exact old value, so the branch can only move from
-  # the state we just fetched - nothing else.
-  DOWNSTREAM_OLD=$(git rev-parse --verify --quiet refs/remotes/target/downstream || echo "")
-  git push --force-with-lease="refs/heads/downstream:$DOWNSTREAM_OLD" --quiet "$REMOTE" "$SANITIZED_TIP:refs/heads/downstream" 2>/dev/null \
-    || { echo "[sanitise] downstream reset refused (lease or branch protection); not advancing it" >&2; exit 1; }
-  echo "[sanitise] downstream reset to the rewritten sanitized tip"
-else
-  git push --quiet "$REMOTE" "$SANITIZED_TIP:refs/heads/downstream"
-  echo "[sanitise] downstream created"
-fi
+DOWNSTREAM_OLD=$(git rev-parse --verify --quiet refs/remotes/target/downstream || echo "")
+git push --force-with-lease="refs/heads/downstream:$DOWNSTREAM_OLD" --quiet "$REMOTE" "$PUBLISHED_TIP:refs/heads/downstream" \
+  || { echo "[sanitise] downstream publish refused (lease or branch protection); not advancing it" >&2; exit 1; }
+echo "[sanitise] downstream published at $PUBLISHED_TIP"
 
 echo "[sanitise] syncing upstream -> main (fast-forward only)"
 if git ls-remote --exit-code "$REMOTE" refs/heads/main >/dev/null 2>&1; then
@@ -198,7 +190,7 @@ DOWNSTREAM_COUNT=$(git ls-remote "$REMOTE" refs/heads/downstream | cut -f1)
 echo "[sanitise] upstream commits:      $UPSTREAM_COUNT"
 echo "[sanitise] rewritten tip:         $REWRITTEN_TIP"
 echo "[sanitise] stamped tip:           $STAMPED_TIP"
-echo "[sanitise] sanitised tip:         $SANITIZED_TIP"
-echo "[sanitise] sanitised commits:     $(git rev-list --count "$SANITIZED_TIP")"
-echo "[sanitise] pending sanitisation:  $((UPSTREAM_COUNT - $(git rev-list --count "$SANITIZED_TIP")))"
+echo "[sanitise] published tip:         $PUBLISHED_TIP"
+echo "[sanitise] published commits:     $(git rev-list --count "$PUBLISHED_TIP")"
+echo "[sanitise] pending sanitisation:  $((UPSTREAM_COUNT - $(git rev-list --count "$PUBLISHED_TIP")))"
 echo "[sanitise] downstream tip:        $DOWNSTREAM_COUNT"
