@@ -4,1386 +4,787 @@
 
 # ASEC
 
-**Autonomous penetration testing that keeps its receipts.**
+**Self-hosted vulnerability management and security posture console.**
 
+Agent-assisted assessment with an asset model, a findings register, and evidence that
+outlives the session.
 
-Self-hosted multi-agent offensive security. A planner explores, workers run real tools,
-and every finding stays bound to the assets and HTTP traffic that prove it.
-
-[![Release](https://badgen.net/github/release/BaaRai/ASEC?label=release&color=6b34db)](https://github.com/JoshSr-AI/aegis-secops-console/releases)
-[![License](https://img.shields.io/github/license/BaaRai/ASEC?color=6b34db)](LICENSE)
-[![X](web/public/x-badge.svg)](https://x.com/racem_m3lm)
-[![CI](https://github.com/JoshSr-AI/aegis-secops-console/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/JoshSr-AI/aegis-secops-console/actions/workflows/ci.yml)
-[![Go](https://img.shields.io/github/go-mod/go-version/BaaRai/ASEC?color=6b34db)](go.mod)
-[![Discord](https://img.shields.io/badge/Discord-join%20the%20server-5865F2?logo=discord&logoColor=white)](https://discord.gg/VKyvMTcgXh)
-
-[Quick start](#quick-start) · [Install guide](INSTALL.md) · [Screenshots](#screenshots) · [How it works](#how-it-works) · [Installation](#installation) · [Configuration](#configuration) · [Security](SECURITY.md)
-
-[![Join us on Discord](https://img.shields.io/badge/JOIN%20US%20ON-DISCORD-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/VKyvMTcgXh) [![Follow me on X](web/public/x-badge-big.svg)](https://x.com/racem_m3lm)
+[![Release](https://img.shields.io/github/v/release/JoshSr-AI/aegis-secops-console?label=release)](https://github.com/JoshSr-AI/aegis-secops-console/releases)
+[![License](https://img.shields.io/github/license/JoshSr-AI/aegis-secops-console)](LICENSE)
 
 </div>
 
 ---
 
-ASEC is a self-hosted, LLM-driven penetration testing platform. It is not a chat wrapper around
-a scanner: a planner splits a goal into intents, workers execute them with real tools, and the
-results are written back into **two linked graphs**: one for what you know about the target, one
-for how the test is progressing. Every finding can carry the captured request and response that
-justify it, and every autonomous action passes through scope rules, approval gates and budgets.
+ASEC is a self-hosted console for running authorised security assessments and for keeping
+what you learn in a form an engineering team can act on. An LLM plans the work and drives
+the tools; the platform supplies the parts that must not be improvised — a scope model, an
+approval gate, evidence capture, budgets, a complete audit trail, and a findings register
+that keeps its receipts.
 
-- **It explores, it doesn't chat.** Goal decomposition, intent dispatch, worker execution and
-  write-back form a closed loop that keeps advancing until the goal is proven.
-- **Two graphs, one audit trail.** The shared asset graph says *what exists*; the per-task
-  exploration graph says *what was tried, what it produced, and why*. Anchors link the two.
-- **Findings with evidence.** A recording MITM proxy and a browser extension capture real traffic;
-  findings, evidence quotes and retests are tied to the exact request/response.
-- **Autonomy with brakes.** Human-in-the-loop approvals, argv-prefix rules, scope/deny gates,
-  token and turn budgets, a target noise governor, and prompt-injection framing on tool output.
-- **Self-hosted and model-agnostic.** One Go binary with the Next.js UI embedded, PostgreSQL,
-  your own Anthropic/OpenAI-compatible endpoint, or a local Ollama.
+It is one Go binary with the web UI embedded, backed by PostgreSQL. Bring your own model
+endpoint (a hosted provider, a relay, or a local runtime), or configure profiles in the UI.
+
+- **Scope first.** Companies, scopes and assets define what may be looked at. Anything
+  outside the declared scope is not explored, and the decisions are recorded.
+- **Autonomy with brakes.** Approvals, argv-prefix rules, per-task and per-intent budgets,
+  a request-pacing governor, and prompt-injection framing on tool output.
+- **Evidence, not chat logs.** A recording proxy captures real traffic; findings, evidence
+  quotes and re-tests are bound to the exact request and response that justify them.
+- **Two linked graphs.** A shared asset graph says *what exists*; a per-task exploration
+  graph says *what was tried, what it produced, and why*.
+- **Least privilege by construction.** Agent processes run as an unprivileged executor and
+  the server refuses to start until it has proved they cannot reach its secrets.
 
 ---
 
-> **Installing ASEC for the first time?** [INSTALL.md](INSTALL.md) has the three-command Docker
-> setup, the first login with the setup token, and fixes for the most common installation errors.
+## Table of contents
 
-## Quick start
+- [What it does](#what-it-does)
+- [Architecture at a glance](#architecture-at-a-glance)
+- [Deployment shape](#deployment-shape)
+- [Configuration: the environment-variable contract](#configuration-the-environment-variable-contract)
+- [Startup self-test: agent isolation (fail-closed)](#startup-self-test-agent-isolation-fail-closed)
+- [At-rest encryption and `secret.key`](#at-rest-encryption-and-secretkey)
+- [Build, run and verify locally](#build-run-and-verify-locally)
+- [Operating an instance](#operating-an-instance)
+- [Development](#development)
+- [Responsible use](#responsible-use)
+- [Licence and lineage](#licence-and-lineage)
+
+---
+
+## What it does
+
+### Asset and scope management
+
+The asset model is the backbone of the console. Companies own scopes; scopes contain
+domains, subdomains, addresses, services and endpoints. Assets are shared across tasks
+and deduplicated by the scope they belong to, with containment from domain down to
+endpoint.
+
+A **coverage ledger** sits on top of it: in-scope assets are marked as examined or not,
+and each one links back to the intents, facts and findings that touched it, so "what did
+we actually look at?" is a query rather than an estimate.
+
+The API surface is `/api/companies`, `/api/companies/{id}/scope`, `/api/assets` and
+`/api/tasks/{id}/scope`.
+
+### Findings register
+
+Findings are records, not chat messages. Each one carries a severity, a vulnerability
+class, a confidence level, a verification status and a note. They deduplicate on write,
+they keep a status workflow, they link to the assets that justify them, and they can be
+re-tested and exported (Markdown, CSV, JSON).
+
+A finding only becomes `verified` when bound proof and verbatim evidence quotes support
+it; the report and the export show each finding's proof strength next to its status.
+
+### Evidence capture
+
+- A **recording MITM proxy** on `:8788` with a generated CA records the HTTP(S) traffic
+  the platform and its agents produce. HAR import and export are supported, along with
+  rewrite rules, retention sweeps and replay of a recorded request.
+- A **browser extension** (`extension/`) captures traffic from authenticated sessions:
+  load it unpacked, point it at the console, start the capture, and the exchanges land in
+  the same traffic store.
+- **Evidence snapshots** are bound to findings and stored encrypted at rest; pruning the
+  raw capture does not remove the receipts a finding depends on.
+
+### MCP-driven tooling and agent sessions
+
+- **MCP servers** registered in the console become tools. Both stdio servers (spawned as
+  child processes) and HTTP/SSE transports are supported, with health checks and tool
+  discovery.
+- **A stdio server's binary has to be inside the console image.** The console starts a
+  stdio server by running its command as a child process, so the binary has to exist
+  where the console runs. An HTTP(S) URL is not a substitute for a server that only
+  speaks stdio: the optional reverse-engineering server (`rea`) states that HTTP(S) URL
+  sources are unsupported, so the image ships the server itself, together with the
+  JDK and the Ghidra installation the native-analysis tooling needs.
+- **Register the browser server against the stable browser path.** When you register a
+  browser MCP server yourself, give it `--executable-path /opt/asec/chromium`. Never
+  point it at a versioned path under `/root/.cache/ms-playwright`: that directory is
+  named after the Playwright revision and moves with every Playwright bump, so a
+  registration made against it goes stale on the next upgrade.
+- **`cmd/asec-mcp-server`** exposes a running console over the Model Context Protocol
+  (JSON-RPC 2.0, stdio) so external clients and IDEs can inspect tasks, coverage,
+  findings and reports, and can launch tasks and re-tests.
+- **Skills** (`skills/`) are reusable playbooks loaded from the skill directory; the
+  workspace gives an agent a filesystem it can use.
+- **Sessions and conversations** are first-class: an operator can pause a run, steer it,
+  hand a question back to a human mid-run, and read the transcript afterwards.
+
+### Operating principles
+
+| Principle | What it means in practice |
+|---|---|
+| Scope first | The declared scope is the denominator. Nothing outside it is explored. |
+| Human in the loop | Tool calls can require approval, by string, regex or exact argv prefix. |
+| Evidence over assertion | A finding is only as good as the request/response behind it. |
+| Least privilege | Agent processes are a separate, unprivileged identity with no access to the server's secrets. |
+| Model agnostic | Anthropic, OpenAI, OpenAI-compatible relays, a gateway, or a local runtime — with failover. |
+
+---
+
+## Architecture at a glance
+
+```
+    operator browser / MCP client
+                 │
+                 │  HTTP  :8787   (API + embedded web UI)
+        ┌────────▼──────────┐          ┌───────────────────┐
+        │   asec (Go)       │─────────▶│   PostgreSQL 16   │
+        │  UI embedded via  │          │  asset graph      │
+        │  go:embed         │          │  exploration graph│
+        └────────┬──────────┘          │  findings, traffic│
+                 │                     └───────────────────┘
+                 │  HTTP(S) :8788  (recording proxy, generated CA)
+                 ▼
+            target systems
+```
+
+| Package | Responsibility |
+|---|---|
+| `cmd/asec` | Process entry point: flags (`-addr`, `-data`, `-proxy`), startup configuration snapshot, signal handling, graceful drain. |
+| `config` | Resolves the config file and the environment. `Path`, `Load`, `PostgresDSN`, `SkillDir`, `KeyDir`, `Redact`. The environment wins over the file. |
+| `db` | All persistence. AES-256-GCM secret columns in `secrets.go`. |
+| `agent` | The LLM roles and the tool set: goals, planner, worker, main agent, re-tester. |
+| `server` | The HTTP API and the orchestration engine, JWT authentication, the event stream. |
+| `traffic` | The recording proxy: MITM, replay, rewrite rules, body archive, retention. |
+| `evidence` | The evidence store: persisted request/response snapshots bound to findings. |
+| `intercept` | The approval gate: judge, argv grammar, target gate, pins, risk scoring. |
+| `egress` | The request-pacing governor: per-host token bucket, jitter, in-flight caps, backoff. |
+| `llmpool` / `llmrec` | Provider pool with rotation and failover; usage and raw-wire recorder. |
+| `mcphttp` | The MCP client for HTTP/SSE transports. |
+| `notify` | Outbound notifications (email, webhook, chat platforms) with masking and SSRF guards. |
+| `report` | Deliverable rendering: Markdown, CSV, JSON. |
+| `sidequestion` | Operator Q&A: asks a human mid-run and suspends the intent until answered. |
+
+The frontend lives in `web/` (Next.js) and is embedded into the binary by
+`server/webui_embed.go`.
+
+### Ports
+
+| Port | Service | Notes |
+|---|---|---|
+| `8787` | Console HTTP API and web UI | `-addr`. Inside the container it binds all interfaces; Compose publishes it on `127.0.0.1` by default. |
+| `8788` | Traffic recording proxy | `-proxy`. An empty value disables the proxy. |
+| `8789` | Sandbox runner API | A separate service (`asec-runner`), not the console. |
+
+---
+
+## Deployment shape
+
+### The image
+
+| | |
+|---|---|
+| Image reference | `ghcr.io/joshsr-ai/aegis-secops-console` |
+| Module path | `github.com/JoshSr-AI/aegis-secops-console` |
+| Binary in the image | `/app/asec` |
+| `ENTRYPOINT` | `/app/start.sh` |
+| `CMD` | `-addr :8787 -proxy :8788` |
+| Declared volumes | `/app/data`, `/app/keys` |
+| Exposed ports | `8787`, `8788` |
+| Licence | AGPL-3.0 — see [Licence and lineage](#licence-and-lineage) |
+
+### Dockerfile stages
+
+The image is built from source in five stages. A fresh `git clone` builds it; no
+prebuilt binary is needed in the build context.
+
+| Stage | Base | What it does |
+|---|---|---|
+| `web` | `node:22-bookworm-slim` | Builds the Next.js static export that is embedded in the binary. |
+| `build` | `golang:1.26.12-bookworm` | Compiles the binary through `build.sh`. Build args: `ASEC_VERSION`, `ASEC_REVISION`, `TARGETOS`, `TARGETARCH`. The binary is CGO-free and cross-compiles from the build platform. |
+| `tools` | `debian:bookworm-slim` | Stages the third-party toolset (nuclei, httpx, subfinder, katana, ffuf, dalfox, sqlmap) with a SHA-256 pinned per asset and per architecture, and bakes a pinned nuclei template set. |
+| `rea-runtime` | `eclipse-temurin:21-jdk` | The JDK and Ghidra 12.2 used by the optional static-analysis tooling. Ghidra is unpacked to `/opt/ghidra`; the JDK is copied to `/opt/java/openjdk`, `JAVA_HOME` points there, and its `bin` is on `PATH` next to Ghidra's `support` directory. The stage is pinned to the multi-architecture index digest and built for the **target** platform, so the same pin serves `linux/amd64` and `linux/arm64` and the JDK that ships in the image can run on it. |
+| final | `python:3.12-slim-bookworm` | The runtime image: the compiled binary, the tools, Node 22, Playwright and Chromium, the optional analysis runtime, and the operator tooling. |
+
+The final stage also creates the unprivileged executor account (`asec-exec`, uid 10001,
+gid 10001), creates `/app/keys` with mode `0700`, and strips every setuid and setgid bit
+from the image so an agent process cannot regain privileges.
+
+Three paths are stable by construction and worth knowing:
+
+- `/opt/asec/chromium` — a symlink to the Chromium build Playwright installed, so a
+  browser tool can be registered without depending on a Playwright revision number or
+  on the architecture. It is created after the browsers path is declared, so it always
+  resolves against the image's own Playwright cache.
+- `/opt/java/openjdk` — the JDK copied out of the analysis stage. `JAVA_HOME` points at
+  it and its `bin` is on `PATH`.
+- `/opt/ghidra/support` — on `PATH` next to the JDK, so the optional static-analysis
+  tools resolve without further configuration.
+
+### The supervisor
+
+`/app/start.sh` is a small POSIX supervisor and it is the container's `ENTRYPOINT`:
+
+- it forwards `SIGTERM`/`SIGINT` to the child, because `docker stop` signals only PID 1
+  and without the forwarding the child would be hard-killed ten seconds later, cutting
+  running work off mid-flight;
+- after a non-zero exit it restarts the child with an exponential backoff (1, 2, 4 … up
+  to 60 seconds);
+- when the child exits with code `0`, the supervisor exits too.
+
+### Compose services
+
+`docker-compose.yml` defines:
+
+| Service | Image / build | Role |
+|---|---|---|
+| `postgres` | `postgres:16-alpine` | The database. `POSTGRES_HOST_AUTH_METHOD=scram-sha-256`, so a container that connects without the password is refused — the isolation self-test relies on that. |
+| `asec` | built from this checkout (`asec:local`) | The console. Depends on `postgres` and `asec-runner` being healthy. |
+| `asec-runner` | `Dockerfile.runner` (`asec-runner:local`) | Starts the disposable per-task worker containers and holds the Docker socket. |
+| `asec-worker` | `Dockerfile.worker` (`asec-worker:local`) | Build-only profile. The runner instantiates it per task. |
+| `asec-egress-proxy` | `Dockerfile.egress-proxy` (`asec-egress-proxy:local`) | Build-only profile. The per-task egress proxy. |
+
+The two build-only services are behind the `build-only` profile. A plain
+`docker compose up -d --build` does not build them, and the first task then fails with
+`No such image: asec-egress-proxy:local`. Build them explicitly.
+
+### Volumes
+
+| Service | Host path | Container path | Notes |
+|---|---|---|---|
+| `asec` | `./data` | `/app/data` | The runtime data directory: traffic index, task files, transcripts, workspace. |
+| `asec` | `./keys` | `/app/keys` | `jwt.key` and `secret.key`. Kept out of `data/`, which the file manager browses. **Must be root-owned and mode `0700`** — see the isolation self-test below. |
+| `asec` | `./skills` | `/app/skills` | Overrides the image's built-in skills; edits need no rebuild. |
+| `asec-runner` | `./data/tasks` | `/app/data/tasks` | The task workspaces. |
+| `asec-runner` | `./data/egress-audit` | `/app/data/egress-audit` | The egress audit log. |
+| `asec-runner` | `./skills` | `/app/skills:ro` | Read-only, so sandboxed commands see the same skills as the panel. |
+| `postgres` | `pgdata` (named volume) | `/var/lib/postgresql/data` | The database. |
+
+The key directory is deliberately **not** mounted into the runner. The runner only needs
+the host path of the key directory, so it can refuse an extra bind that resolves into it.
+
+> **Do not override the console service's `command:` or `entrypoint:`.** The console must
+> be started through `/app/start.sh`, the image's `ENTRYPOINT`, which is a supervisor: it
+> forwards `SIGTERM` to the console and restarts it with a backoff after a crash.
+> Overriding the command breaks that in two ways:
+>
+> - Compose's `command:` replaces the image's `CMD` — the console's own argument list
+>   `-addr :8787 -proxy :8788` — wholesale, so every flag you do not repeat is
+>   silently dropped. The recording proxy then falls back to its built-in default,
+>   `127.0.0.1:8788`, which inside the container binds the loopback interface only, and
+>   the other containers can no longer reach it.
+> - An override that puts the console in front of the supervisor instead of behind it
+>   takes the supervisor out of the chain, and with it the `SIGTERM` forwarding and the
+>   crash-restart loop: `docker stop` then hard-kills the console ten seconds later
+>   instead of draining it, and a crash leaves it down until the container is restarted.
+>
+> Publish the console on a different host port by remapping the published ports — the
+> Compose file maps `${ASEC_BIND_ADDR:-127.0.0.1}:8787:8787` and `127.0.0.1:8788:8788` —
+> and leave the image's own entrypoint and command alone.
+
+### Networks
+
+| Network | Type | Purpose |
+|---|---|---|
+| `runner-net` | internal | The console and the runner. |
+| `capture-net` | internal | Chained task proxies reach the recording proxy on `:8788` here. |
+| `egress-net` | bridge | Named by `ASEC_EGRESS_NET`. The panel stays off it, so an attached container cannot reach the console's ports. |
+
+---
+
+## Configuration: the environment-variable contract
+
+> **The platform's own settings are all prefixed `ASEC_`.** This is the single most
+> common silent-failure mode: a typo, or a variable inherited from a different
+> product's `.env`, produces a server that starts and then behaves as if the setting
+> had never been made — an unknown `ASEC_` variable is ignored without a warning. The
+> lists below were read out of `config/config.go`, `cmd/asec/main.go`,
+> `db/secrets.go`, `agent/`, `egress/`, `sandbox/`, `server/` and `agent/budget.go` in
+> this tree. A short list of variables that are **not** `ASEC_`-prefixed but are read
+> anyway (the model providers' own credentials, the egress overlay, the trace
+> exporter) is at the end of this section.
+
+Precedence is: **environment → `config.json` → built-in default**. The config file is
+found at `ASEC_CONFIG`, then `./config.json`, then `config.json` next to the executable.
+
+### Database
+
+| Variable | Effect | Notes |
+|---|---|---|
+| `ASEC_PG_DSN` | The whole connection string, used verbatim. | Overrides the parts form below. It is **not** rewritten, so it must carry its own escaping. |
+| `ASEC_PG_HOST` | Database host. | Assembled into a DSN; the password is percent-encoded for you. |
+| `ASEC_PG_PORT` | Database port. | Must be a TCP port; a non-numeric or out-of-range value is a startup error. |
+| `ASEC_PG_USER` | Database user. | |
+| `ASEC_PG_PASSWORD` | Database password. | Passed as a raw value and encoded when the DSN is assembled — use this instead of `ASEC_PG_DSN` when the password contains `/ ? % @ :` or a space. |
+| `ASEC_PG_DBNAME` | Database name. | |
+| `ASEC_PG_SSLMODE` | TLS mode for the connection. | `disable` by default when the parts form is used. |
+| `ASEC_PG_CONNECT_TIMEOUT` | Bound on each connection attempt. | A Go duration (`30s`, `2m`) or a number of seconds. Default `15s`. |
+
+There is **no built-in fallback**: if neither the environment nor the config file
+supplies a database configuration, startup fails with an error naming the config path
+it inspected, rather than connecting to something unexpected.
+
+### Keys and secrets
+
+| Variable | Effect | Notes |
+|---|---|---|
+| `ASEC_JWT_KEY_DIR` | The directory that holds `jwt.key` and `secret.key`. | The image sets it to `/app/keys`. When unset, the server uses `<binary dir>/keys` — or `<binary dir>` itself when a key file is already there, so an older install keeps working. |
+| `ASEC_SECRET_KEY` | The at-rest encryption key, as 32 bytes in base64 or hex. | Overrides `<key dir>/secret.key`. See [At-rest encryption](#at-rest-encryption-and-secretkey). |
+| `ASEC_CONFIG` | Path to `config.json`. | |
+| `ASEC_SKILL_DIR` | The skills directory. | Overrides `skill_dir` in the config file and `<binary dir>/skills`. |
+
+> **`ASEC_JWT_KEY` is not a server variable.** The server never reads it. It appears in
+> exactly one place in this tree — `scripts/benchmark/run_bench.py`, which uses it to
+> mint a token from the server's `jwt.key` for a benchmark run — and it is not a
+> substitute for `ASEC_JWT_KEY_DIR`.
+
+### Trust boundary, network and pacing
+
+| Variable | Effect | Default |
+|---|---|---|
+| `ASEC_TRUSTED_PROXIES` | Comma-separated IPs/CIDRs whose `X-Forwarded-For` the login rate limiter trusts. | Empty trusts none. An invalid entry is a startup error. |
+| `ASEC_FRAME_ANCESTORS` | The `frame-ancestors` allowlist for the CSP header. | Empty. |
+| `ASEC_UNTRUSTED_BOUNDARY` | The nonce-framing of tool output, so the model treats a tool result as data rather than as instructions. | **On.** `0`, `false`, `off` or `no` disables it. |
+| `ASEC_UPDATE_CHECK` | The release update check against the public releases API. | **Off.** Only `1`, `true`, `on` or `yes` enables it; unset, no request is made at all. |
+| `ASEC_NOISE_PROFILE` | Request pacing toward targets: `off`, `quiet`, `balanced`, `aggressive`. | `off` (strict passthrough). An unknown value warns and falls back to `off`. |
+| `ASEC_TARGET_USER_AGENT` | The user agent set on requests that carry none. | Only applied by a non-`off` noise profile. A value with a control character is ignored. |
+| `ASEC_TARGET_BACKOFF` | Backs off when a target answers with a rate limit. | On by default while traffic capture is active. `0`, `false`, `off` or `no` disables it. |
+| `ASEC_NOT_FOUND_STORM` | How many consecutive "not found" answers mark a sterile path sweep. | `400`; `0` or `off` disables it. |
+| `ASEC_SCOPE_DOMAINS` / `ASEC_SCOPE_CIDRS` | The domain and CIDR allowlist enforced by the egress proxy. | Comma-separated. |
+| `ASEC_DNS_RESOLVERS` | The resolvers used for DNS enrichment: unset uses the deployment's own resolvers, `off` disables enrichment entirely, otherwise a comma-separated list of `IP`, `IP:port` or `host:port` entries. | |
+
+### Model provider
+
+| Variable | Effect | Notes |
+|---|---|---|
+| `ASEC_LLM_PROVIDER` | `anthropic`, `openai`, `openai-responses`, `ollama`, `bedrock-gateway`. | Unset, the provider is inferred from whichever key is present. |
+| `ASEC_LLM_MODEL` | The model identifier. | Defaults per provider. |
+| `ASEC_LLM_BASE_URL` | The endpoint. | Optional; a local runtime defaults to `localhost:11434/v1`. |
+| `ASEC_LLM_PROXY` | A proxy URL for model calls (`http`, `https`, `socks5`). | Optional. |
+| `ASEC_LLM_API_KEY` | The credential for the gateway provider. | The other providers use their own variable (below). |
+| `ASEC_LLM_CUSTOM_HEADERS` | Extra headers for the gateway provider. | |
+| `ASEC_LLM_STREAM` | Streaming responses. | On by default; `false`, `0` or `off` switches it off. |
+| `ASEC_LLM_PRIVATE_ENDPOINTS` | `host:port` values the model-list fetch may reach on private addresses. | |
+| `ASEC_LLM_REQUEST_TIMEOUT`, `ASEC_LLM_RESPONSE_HEADER_TIMEOUT`, `ASEC_LLM_STREAM_IDLE_TIMEOUT` | Timeouts on model calls. | |
+
+Two provider credentials are **not** `ASEC_`-prefixed, because they are the providers'
+own variables:
+
+| Variable | Effect |
+|---|---|
+| `ANTHROPIC_API_KEY` | Credential for the Anthropic provider. |
+| `OPENAI_API_KEY` | Credential for the OpenAI providers. |
+
+### Budgets
+
+Unset, `0` or an unparseable value means unlimited.
+
+| Variable | Caps |
+|---|---|
+| `ASEC_TASK_BUDGET_TOKENS` | The token budget of a whole task (planner and workers together). |
+| `ASEC_TASK_BUDGET_TURNS` | The turn budget of a whole task. |
+| `ASEC_TASK_BUDGET_COST` (or `ASEC_TASK_BUDGET_USD`) | The cost budget of a whole task. |
+| `ASEC_INTENT_BUDGET_TOKENS` | The token budget of one worker run. |
+| `ASEC_INTENT_BUDGET_TURNS` | The turn budget of one worker run. |
+| `ASEC_INTENT_BUDGET_COST` (or `ASEC_INTENT_BUDGET_USD`) | The cost budget of one worker run. |
+
+Near the limit the task enters a forced wrap-up, and a worker is not started when the
+remaining budget cannot cover it. Spend already recorded is restored after a restart.
+
+### Agent isolation, browser and sandbox
+
+| Variable | Effect | Default |
+|---|---|---|
+| `ASEC_ALLOW_UNISOLATED` | **Escape hatch.** `1` lets the server start when the isolation self-test fails. | Unset. See [the section below](#startup-self-test-agent-isolation-fail-closed) before you touch this. |
+| `ASEC_LANDLOCK` | The worker filesystem policy: `enforce`, `required`, `off`. | `enforce`. `required` fails such an execution closed instead of degrading. |
+| `ASEC_BROWSER_EXECUTABLE` | The Chromium binary to use. | Unset: the newest Chromium Playwright installed is used. |
+| `ASEC_SHARED_BROWSER` | The shared browser with a live view and operator take-over. | Off — each agent run gets a private headless browser. |
+| `ASEC_BROWSER_HEADED` | Run the shared browser headed instead of headless (needs a display on the host). | Off. |
+| `ASEC_SHARED_BROWSER_LOCK_TIMEOUT` | How long an idle take-over keeps the shared browser before it expires. | `15m`. |
+| `ASEC_SANDBOX` | `required` or `off`. | `required` in the shipped Compose file. With `required`, tasks are refused while the runner is unhealthy. |
+| `ASEC_SANDBOX_INTERACTIVE_SHELL` | Interactive PTY sessions inside worker containers. | Off. |
+| `ASEC_STATEFUL_GUARD` | The per-host stateful guard that keeps two workers off the same host. | On. |
+| `ASEC_RUNNER_URL` | The runner endpoint. | `http://asec-runner:8789`. |
+| `ASEC_RUNNER_TOKEN` | The shared secret between the console and the runner. | Required by the shipped Compose file. |
+| `ASEC_RUNNER_BACKEND` | `docker` or `kubernetes`. | `docker`. |
+| `ASEC_RUNNER_ADDR` | The runner's own listen address. | `:8789`. |
+| `ASEC_WORKER_IMAGE` | The image the runner starts per task. | `asec-worker:local`. |
+| `ASEC_WORKER_MEMORY_MIB` | The memory limit of a worker container. | `2048`; between `512` and `32768`. |
+| `ASEC_WORKER_KVM`, `ASEC_WORKER_KVM_GID` | KVM device access for a worker. | Off. |
+| `ASEC_WORKER_EXTRA_BINDS` | Extra operator bind mounts for every worker (`HOST:/mnt/extra/<subpath>[:ro]`). | |
+| `ASEC_WORKER_EXTRA_BIND_ROOTS` | The absolute host roots an extra bind may sit under. | Empty refuses every extra bind. |
+| `ASEC_WORKSPACE_ROOT`, `ASEC_AUDIT_ROOT`, `ASEC_KEYS_ROOT` | Paths inside the worker for the workspace, the audit log and the key directory. | `/app/data/tasks`, `/app/data/egress-audit`, `/app/keys`. |
+| `ASEC_HOST_WORKSPACE_ROOT`, `ASEC_HOST_AUDIT_ROOT`, `ASEC_HOST_KEYS_ROOT` | The host-side paths of the same three, used by the runner to resolve the real source of a bind. | Derived from the data mount. |
+| `ASEC_TASK_NET_PREFIX`, `ASEC_EGRESS_NET` | Network naming for per-task networks. | `asec-task-`, `egress-net`. |
+| `ASEC_CAPTURE_UPSTREAM`, `ASEC_CAPTURE_NET`, `ASEC_CAPTURE_TOKEN` | The chained capture path between a task's egress proxy and the recording proxy. | `asec:8788`, `capture-net`. |
+| `ASEC_EGRESS_LOG_PATH` | Where the egress proxy writes its audit log. | |
+| `ASEC_EGRESS_PROXY` | A proxy URL for the platform's own outbound HTTP calls. `HTTP_PROXY`, `HTTPS_PROXY`, `http_proxy` and `https_proxy` have the same effect. | |
+| `ASEC_EGRESS_PROXY_IMAGE` | The egress proxy image the runner starts. | `asec-egress-proxy:local`. |
+
+### Kubernetes backend
+
+Used when `ASEC_RUNNER_BACKEND=kubernetes`.
+
+| Variable | Effect | Default |
+|---|---|---|
+| `ASEC_KUBE_NAMESPACE` | The namespace task pods run in. | The runner's own namespace. |
+| `ASEC_KUBE_DATA_CLAIM` | The shared data volume claim. | Required in this mode. |
+| `ASEC_KUBE_TASKS_SUBPATH` | Sub-path of the data claim for task workspaces. | `tasks`. |
+| `ASEC_KUBE_AUDIT_SUBPATH` | Sub-path of the data claim for the audit log. | `egress-audit`. |
+| `ASEC_KUBE_IMAGE_PULL_POLICY` | Pull policy for the task image. | `IfNotPresent`. |
+| `ASEC_KUBE_RUNTIME_CLASS` | A `RuntimeClass` for task pods (`gvisor`, `kata`, …). | None. |
+| `ASEC_KUBE_SERVICE_ACCOUNT` | The service account for task pods. Its token is never mounted. | |
+| `ASEC_KUBE_PROXY_DENIED_CIDRS` | CIDRs added to the proxy's denied list. | |
+| `ASEC_KUBE_CLUSTER_CIDRS` | Pod, service and node CIDRs that no scope may open. | |
+| `ASEC_KUBE_DNS_NAMESPACE` / `ASEC_KUBE_DNS_LABELS` | Which DNS pods count as cluster DNS. | `kube-system`, `k8s-app=kube-dns`. |
+| `ASEC_KUBE_POD_READY_TIMEOUT` | How long to wait for a task pod to become ready. | `2m`. |
+| `ASEC_KUBE_PIN_NODE` | The node task pods must run on. | |
+| `ASEC_KUBE_WORKER_CPU_LIMIT` / `ASEC_KUBE_WORKER_MEMORY_LIMIT` | Resource limits for a task pod. | `2` / `2Gi`. |
+
+### Variables that are not `ASEC_`-prefixed but still matter
+
+| Variable | Effect |
+|---|---|
+| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | The database credentials used by the Compose file. |
+| `EGRESS_MODE` | `enforce` turns on the egress-guard overlay. Anything else leaves outbound calls unrestricted, and the server logs a loud posture warning at startup. |
+| `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_RESOURCE_ATTRIBUTES`, `OTEL_SERVICE_NAME`, `OTEL_SDK_DISABLED` | OpenTelemetry trace export (OTLP/HTTP only). |
+| `ASEC_URL`, `ASEC_TOKEN` | Used by `cmd/asec-mcp-server` to reach a running console — not by the server itself. |
+
+---
+
+## Startup self-test: agent isolation (fail-closed)
+
+**This is the single most likely cause of a container that will not start.**
+
+The console runs every agent-side process — the shell, custom tools, MCP stdio servers —
+as an unprivileged executor: **uid 10001, gid 10001** by default, configured with
+`-exec-uid` / `-exec-gid`. Before the stores open and before any agent runs, the server
+proves the separation holds. The self-test launches a probe through the same shim the
+agent's shell uses and checks, from inside that probe, that:
+
+- the process runs as the executor and not as the server;
+- it **cannot open the key directory** (`/app/keys`), `jwt.key` or `secret.key`;
+- it cannot read the server's config file, the MITM CA private key or the traffic index;
+- it cannot create an entry in the data, key, config or skill directories;
+- it cannot reach the database without the server's password;
+- the file tools cannot read the secrets either.
+
+The check **fails closed**. A failed self-test stops the start with an error naming
+every failure. The server does not limp on with a broken boundary.
+
+### Why it fails in practice
+
+The key directory must be **root-owned and mode `0700`**. A host bind mount is the usual
+culprit: the image creates `/app/keys` with mode `0700`, but a bind mount over it takes
+the host directory's mode, and a `0755` directory on the host is readable by the
+executor. The server tightens the mode before the self-test runs, and fails the start
+if it cannot.
+
+**The volumes must live on the filesystem the Docker daemon runs on.** This is the most
+likely cause of a failed start in practice, and it fails closed with an error like:
+
+```
+agent isolation self-test failed: the file tools opened /app/keys for reading …
+```
+
+That message means the executor could read the key directory — the boundary the
+self-test exists to prove is not there. The usual reason is that `data/`, `keys/` and
+`skills/` are bind-mounted from another machine's filesystem: a macOS host shared into
+a Linux virtual machine through an idmapped `virtiofs` mount, for example. The
+mount's ownership does not survive the crossing, so the executor appears to own the
+host directory and can read what it should not.
+
+Move the volumes onto the Docker host's own filesystem — a named volume, or a directory
+on the VM's disk — and the self-test passes. Two overlays in this tree already do the
+swap for you: `docker-compose.desktop.yml` replaces the three host bind mounts with
+Docker-managed named volumes for Docker Desktop on Windows and macOS, and the
+`docker-compose.orbstack.yml` overlay layers on top of it for OrbStack.
+
+Two other causes of the same failure:
+
+- The server is not running as root on Linux. The privilege drop then cannot be
+  applied at all, the executor identity would be the server's own, the self-test
+  reports exactly that, and the start is refused.
+- The host platform cannot drop privileges at all. The self-test is unsupported
+  there and fails by construction, and the start is refused the same way.
+- The key directory was pointed at the base directory that holds the binary, which
+  locks the executor out of the binary itself.
+
+The check is fail-closed on every platform and in every privilege mode: there is no
+"it is only a warning on a laptop" path.
+
+### The escape hatch
+
+`ASEC_ALLOW_UNISOLATED=1` (or the legacy flag `-dev-insecure-no-isolation`) starts the
+server even when the self-test fails. **It disables the control.** In that mode agent
+shells, custom tools, MCP servers and the file tools can read the server's keys, its
+config and its database credentials, and can write to disk. A degraded start logs a
+warning banner and reports `degraded` in `GET /api/health`. Use it on a development
+host only; never on an instance that holds real credentials.
+
+Fix the filesystem first: an isolated start needs the volumes on the Docker host's own
+filesystem, and the escape hatch is a development-only way to work around a self-test
+that is failing for some other reason.
+
+---
+
+## At-rest encryption and `secret.key`
+
+Secrets held in the database — API keys, MCP server environment, task credentials,
+proxy credentials and captured authentication headers — are sealed with AES-256-GCM
+before they are written. The sealed value is stored as a JSON envelope whose key is
+`__asec_enc`; each value gets its own nonce and is bound to its table and column with
+additional authenticated data, so a ciphertext cannot be moved to another field. The
+session cookie is `asec_token`; the JWT signing key is `jwt.key`.
+
+**The encryption key is bound to the instance.** It is resolved in this order:
+
+1. `ASEC_SECRET_KEY` (32 bytes, base64 or hex);
+2. `<key dir>/secret.key` — `ASEC_JWT_KEY_DIR`, so `/app/keys/secret.key` in the image;
+3. otherwise a new key is generated and written to `<key dir>/secret.key` with mode
+   `0600`. An existing key file is never overwritten.
+
+> **The trap:** a database restored **without** its matching `secret.key` cannot be
+> opened. The server reads every sealed row at startup, and a key that cannot decrypt
+> them fails the start with a secret-key error. It refuses to generate a fresh key
+> over encrypted data, so the database cannot be silently orphaned. Back up the key
+> directory with the database, and keep it under the same access controls — but outside
+> the database dump.
+
+The same applies to `jwt.key`: replacing it invalidates every session, and users must
+sign in again.
+
+---
+
+## Build, run and verify locally
+
+### Requirements
+
+- Docker with Compose v2 (the supported path), **or** Go 1.26 and Node 22 for a source run.
+- PostgreSQL is required; the console will not start without it.
+- A model endpoint: `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`, or a profile configured in
+  the UI.
+
+### With Docker Compose
 
 ```bash
 git clone https://github.com/JoshSr-AI/aegis-secops-console.git
-cd ASEC
-cp .env.example .env            # set POSTGRES_PASSWORD, ASEC_RUNNER_TOKEN (and optionally an LLM key)
+cd aegis-secops-console
+
+# Set POSTGRES_PASSWORD, ASEC_RUNNER_TOKEN, and optionally a model key.
+cp .env.example .env
+$EDITOR .env
+
+# Build the console and the runner, then the build-only sandbox images.
 docker compose build asec asec-runner
 docker compose --profile build-only build asec-worker asec-egress-proxy
-docker compose up -d            # starts PostgreSQL, the panel and the runner
+
+# Start PostgreSQL, the console and the runner.
+docker compose up -d
 ```
 
-The `asec-worker` and `asec-egress-proxy` images are build-only services: the runner
-instantiates them per task from the Docker socket, and a plain `docker compose up -d --build`
-does not build them, so the first task of a fresh install would fail with
-`No such image: asec-egress-proxy:local` (#900).
-
-Open **http://localhost:8787**. On the first visit `/setup` asks for the one-time setup token
-printed at startup:
+Open **http://localhost:8787**. The first visit to `/setup` asks for the one-time setup
+token, which is printed to the server's console at startup:
 
 ```bash
 docker compose logs asec | grep "Setup token"
 ```
 
-> **On Docker Desktop for Windows or macOS**, add the Desktop overlay so agent isolation holds:
-> run the two build commands above, then start with
-> `docker compose -f docker-compose.yml -f docker-compose.desktop.yml up -d`. Without it the
-> `asec` container crash-loops on the isolation self-test. See
-> [Docker Desktop on Windows and macOS](#docker-desktop-on-windows-and-macos).
+Remove that line before you share startup logs or screenshots.
 
-> Multi-arch release images (`linux/amd64`, `linux/arm64`) are published to GitHub Container
-> Registry at `ghcr.io/joshsr-ai/aegis-secops-console`; `0.7.1` and later pull anonymously. For pulling the
-> prebuilt image and all other installation paths (script, binaries, source, release archives),
-> see [Installation](#installation).
-
----
-
-## Multi-provider workers
-
-In **System → LLM**, configure the profiles you want to use. In **System → Settings**,
-set the concurrent worker count to at least **2** before starting a task (the count
-applies to subsequently started tasks). In **System → Agents → Worker**, leave the
-model set to follow the task; a fixed Worker model takes precedence over rotation.
-
-When creating a task, select both profiles in **LLM config chain**, arrange their
-order, and enable **Enable multi-LLM worker rotation**. For an existing task, open
-its LLM config control, change the switch or profile order, and save.
-
-Rotation assigns successive worker intents A, B, A, B, regardless of completion
-order. Separate intents can run concurrently on different providers; each intent
-keeps its selected provider unless it fails over. Planner and other unbound roles
-continue using the task's current profile. Turning rotation off restores ordered
-task-level failover. An excluded provider is skipped, so an intent pinned to an
-exhausted profile falls back to the task's current profile instead of retrying it;
-rotation keeps cycling the whole list and does not rebalance around a dead provider.
-Saving the chain resets their failure state. Changes do not interrupt in-flight
-calls. The rotation cursor starts again after a server restart and saving the chain
-does not reset it; the profile order and switch remain persisted.
-
-The task creation and `PUT /api/tasks/{id}/llm` APIs accept `llm_rotate: true` alongside
-the ordered `llm_profile_ids`. Omitting `llm_rotate` on an update preserves its value.
-
-## Screenshots
-
-| Tasks | Findings |
-| :---: | :---: |
-| ![Tasks](screenshots/tasks.png) | ![Findings](screenshots/findings.png) |
-
-| Task execution: sessions and tool calls | Exploration graph |
-| :---: | :---: |
-| ![Execution](screenshots/sessions.png) | ![Exploration graph](screenshots/graph.png) |
-
-| Asset coverage graph | Traffic recording |
-| :---: | :---: |
-| ![Asset coverage graph](screenshots/assets_test.png) | ![Traffic](screenshots/traffic.png) |
-
-| Human-in-the-loop chat | Interception approvals |
-| :---: | :---: |
-| ![Chat](screenshots/chat.png) | ![Interception](screenshots/intercept.png) |
-
-<details>
-<summary>More screenshots (assets, agents, LLM, logs)</summary>
-
-| Assets | Agent management |
-| :---: | :---: |
-| ![Assets](screenshots/assets.png) | ![Agent](screenshots/agents.png) |
-
-| LLM configuration | Backend logs |
-| :---: | :---: |
-| ![LLM](screenshots/llm.png) | ![Logs](screenshots/logs.png) |
-
-</details>
-
----
-
-## How it works
-
-### Dual-graph architecture: exploration graph + asset graph
-
-ASEC separates *what the goals are* from *how far testing has progressed* into two independent
-graphs linked by anchors:
-
-- **Asset graph (shared across tasks).** One source of truth for `root_domain / subdomain / ip /
-  service / app / endpoint`, owned by companies. Parent-child relationships and deduplication keys
-  are computed by the program; agents only submit raw observations.
-- **Exploration graph (per task).** The task's reasoning and progress: `goal / intent / fact /
-  finding / hint` nodes connected by `spawns / derived_from / yields / proves` edges into a lineage
-  chain.
-- **Anchors link them.** `exploration_anchors(node_id, asset_id)` ties intents, facts and findings
-  to concrete assets: which assets a direction touched, and which intents tested a given asset.
-  This also powers **asset test coverage** and the coverage graph.
-
-```mermaid
-flowchart LR
-  subgraph EG["Exploration graph (per-task · advance chain)"]
-    direction TB
-    G["goal"]
-    I1["intent A"]
-    F1["fact"]
-    I2["intent B"]
-    FD["finding (vulnerability)"]
-    G -->|spawns| I1
-    I1 -->|yields| F1
-    F1 -->|derived_from| I2
-    I2 -->|proves| FD
-  end
-  subgraph AG["Asset graph (globally shared · source of truth)"]
-    direction TB
-    RD["root_domain"]
-    SD["subdomain"]
-    SV["service"]
-    EP["endpoint"]
-    RD --> SD --> SV --> EP
-  end
-  I1 -. anchor .-> SD
-  F1 -. anchor .-> SV
-  I2 -. anchor .-> EP
-  FD -. anchor .-> EP
-```
-
-The **planner** reads the exploration graph, judges goals, and dispatches intents only when there
-is an uncovered direction; a **worker** claims one intent, executes it, writes assets/facts/findings
-back into both graphs, then stops.
-
-### The engine loop
-
-The engine is event-driven: any graph change wakes the planner, workers claim and execute intents,
-write-back triggers the next round, until `prove_goal` closes the task.
-
-```mermaid
-sequenceDiagram
-  autonumber
-  participant EV as graph-change debounce
-  participant P as planner
-  participant FR as frontier intent queue
-  participant W as worker
-  participant PX as recording proxy
-  participant DB as dual graphs + activity
-
-  EV-->>P: wake up
-  P->>DB: read situation (graph_overview prefetch + coverage/scope)
-  P->>FR: dispatch 0..N intents (with asset_ids)
-  Note over P,FR: most wake-ups dispatch 0 (no new direction means done)
-  W->>FR: claimNext claims one intent
-  W->>DB: fetch the raw assets of the intent's asset_ids
-  W->>PX: real tool execution (Kali / Bash / HTTP)
-  PX-->>W: response (fully traced + CA verified)
-  W->>DB: write back fact / asset / finding + per-step activity
-  DB-->>EV: graph change
-  EV-->>P: wake again (closed loop)
-```
-
-### Durable attack chains, shared worker memory
-
-Real attack chains are multi-step and ordered (find an injection → get credentials → move
-laterally). The planner keeps a **todolist retained per task across wake-ups**: it records the
-chain once, then dispatches the next step only when its prerequisites are satisfied by facts.
-
-Workers can also **search each other's execution traces** (`search_all_worker_traces`,
-`list_worker_traces`, `get_worker_trace`). Observations that never became formal facts (an error
-message, a response snippet, a hidden parameter) are still reusable by the next worker, while each
-worker remains confined to the intent it claimed.
-
----
-
-## Features
-
-### Evidence, not chat logs
-
-- **Recording MITM proxy** (`:8788`) with a generated CA: every Bash/HTTP tool call is traced, and
-  request/response evidence can be bound to a finding. In sandbox mode a worker's proxied HTTP(S)
-  traffic is recorded too: the task's egress proxy checks each request against the task scope, then
-  hands it to the recording proxy ([docs/SANDBOX.md](docs/SANDBOX.md#traffic-capture-of-worker-commands)).
-- **Browser extension** (`extension/`) for authenticated targets: log in once (captcha, email OTP,
-  2FA included), capture the session, and the requests/responses land in the same traffic store.
-
-  <details>
-  <summary>Using the traffic capture extension</summary>
-
-  - Load the unpacked extension from `extension/` (Chrome/Edge: Developer Mode → Load unpacked);
-  - In the popup, set your ASEC URL and token, then press **Start capture** on the tab you are
-    browsing;
-  - Use the site normally; text requests/responses are batched to `POST /api/traffic/ingest`
-    (authenticated). Binary bodies (images, fonts) are skipped, bodies are truncated at 256 KiB,
-    batches are capped at 50 entries;
-  - Press **Stop** when done. Everything stays in your local traffic store.
-
-  </details>
-- **Opt-in shared browser with live view and take-over** (Function → Browser): disabled by default
-  (each agent run launches its own private headless browser). Opt in with `-shared-browser` or
-  `ASEC_SHARED_BROWSER=true` to view the browser live and intervene on CAPTCHAs, email/SMS codes, 2FA,
-  or logins. No anti-bot stealth flags (`AutomationControlled` or `HeadlessChrome` user-agent rewriting)
-  are applied: when a human verification challenge appears, acting tools are refused and the agent hands
-  off via `ask_operator`; press **Take over**, complete it in the view, and **Hand back** so the agent
-  continues in the same tab (an idle operator lock or `ask_operator` hold expires automatically after
-  `-shared-browser-lock-timeout` / `ASEC_SHARED_BROWSER_LOCK_TIMEOUT`, default `15m`). By default the
-  shared browser runs headless. To let an operator complete an interactive login that needs a real
-  browser window (MFA, SSO, WebAuthn, anti-automation widgets), start ASEC with
-  `-shared-browser-headed` or `ASEC_BROWSER_HEADED=true` and provide a `DISPLAY` on the server host
-  (an X socket mount, or an Xvfb + VNC/noVNC sidecar). Headed mode fails at start if `DISPLAY` is
-  empty instead of falling back to headless. The native window is outside ASEC's take-over hold:
-  input in that window does not renew the hold, and Hand back does not close the window. Use the web
-  Take over control when the agent must stay paused during native interaction. Profiles are
-  isolated per task or chat session under `<data>/browser-profiles/<scope>`, CDP is isolated over
-  `--remote-debugging-pipe` (Unix) behind a per-run token-authenticated server proxy so agent `Bash`
-  cannot drive Chromium directly, and traffic capture trusts only ASEC's recording CA SPKI pin rather
-  than disabling certificate verification. Residual risk: because Playwright MCP runs under the same
-  executor UID as agent `Bash`, the per-run token in Playwright MCP's `--cdp-endpoint` argv is readable
-  by same-UID agent processes while the run is active; the token is revoked immediately when the run
-  ends, Chromium binds no TCP port on Unix, and the server CDP proxy enforces the operator hold and
-  active lease on every HTTP request and WebSocket message so operator take-over cannot be bypassed.
-  Known limitation: on Linux the shared browser, like Playwright MCP and `playwright-cli`, runs
-  Chromium with `--no-sandbox`. The image has no setuid sandbox helper (setuid bits are stripped and
-  the panel runs with `no-new-privileges`), and Docker's default seccomp profile gives the executor no
-  user namespaces. A renderer exploit is therefore contained only by the container and the executor
-  uid, which can read every task's transcripts and workspaces: open only pages you are prepared to
-  expose to that, and keep the image current with Chromium security releases.
-- **Verified findings**: findings carry a POE level, a verification status and a note; a finding is
-  `verified` only when a bound proof/response and verbatim evidence quotes support it. Gzip/deflate
-  bodies are decoded before the quote check. The findings table supports bulk status updates, and
-  the report and export show each finding's proof strength next to its status.
-- **Traffic replay**: open a captured exchange and replay the recorded request (method, URL,
-  headers and stored body) from the traffic detail; replay stays disabled while only the body
-  preview is loaded.
-- **Vulnerability retest loop**: a dedicated `retester` agent re-runs a finding with optional fixed
-  version/conditions, records `Still reproducible / Fixed / Cannot confirm`, and can move the
-  finding to `Fixed` automatically. Original evidence and reports are preserved.
-- **Reports and exports**: findings, evidence and task archives, with traffic snapshots kept
-  encrypted at rest.
-
-### Control without slowing down
-
-- **Interception gate**: every tool call can require human approval, with rules by `string`,
-  `regex` or **argv prefix**. An argv rule is a JSON array of 1 to 8 tokens (Bash only, for
-  example `["git","push"]`); it matches only a single simple command whose parsed prefix equals
-  the pattern exactly. Pipes, lists, redirections, prefix assignments, subshells, background jobs,
-  wrapper programs and command/parameter substitutions do not match; flags are ignored by
-  construction (`["git","push"]` covers `git push --force`, but `git -C /repo push` matches
-  nothing). Each approval records who decided: `human`, `rule`, `model`, `system` or `turbo`.
-- **Scope and target gate**: scope rows define the coverage denominator; assets outside the
-  declared scope are not explored. The target gate (on by default for a task with a linked company
-  or asset rules, off otherwise; set at creation or from the task overview) can refuse declared
-  targets that were not approved. It governs the targets a tool call declares, not a sandboxed
-  worker's sockets, which the sandbox egress list decides. Each flip is recorded in the task's
-  activity history with the operator, the client address, and the previous and new setting.
-- **Turbo mode**: a per-task switch, off by default, set at creation or from the task overview.
-  While it is on, the approval requests of that task (target approvals and interception approvals)
-  are accepted automatically instead of waiting for an operator. Each one goes through the decision
-  an operator's click takes and is recorded with `decided_by: turbo`; a target approval pins the
-  addresses for the task, as a click does, and creates no rule and no exemption. Turbo is not the
-  target gate switch: the gate stays on, a target or a call that a block or deny rule refuses stays
-  refused, and sandbox egress, platform exemptions and every other network control are unchanged.
-  Turbo approves a Task Scope entry only when it falls inside the scope the operator approved: a
-  subdomain of an approved domain, an address or range inside an approved range, a company the
-  operator granted. Anything else the agent asks for waits for an operator, because the agent reads
-  content the target controls and must not widen the engagement's scope on its own.
-  Two kinds of request still wait for an operator: the approval of a command that a deny rule
-  matches or may match (the ask stands for the deny rule, or outranks it), and the built-in
-  approvals of persistent changes (custom tools, MCP servers, skills).
-  Switching Turbo off stops further automatic decisions; the recorded ones and their pins stay
-  until revoked. Each switch is recorded in the task's activity history like a gate flip.
-- **Budgets**: `ASEC_TASK_BUDGET_TOKENS` / `ASEC_TASK_BUDGET_TURNS` cap a whole task (planner and
-  workers); `ASEC_INTENT_BUDGET_TOKENS` / `ASEC_INTENT_BUDGET_TURNS` cap one worker run. Near the
-  limit the task enters a forced wrap-up; a worker is not started when the remaining budget cannot
-  cover it. A normal planner round is only started when the remaining budget covers the planner
-  estimate and the next worker; past the task budget plus the reserve the final goal judgment is
-  skipped, so an over-budget task cannot spend more. Spend already in `llm_usage` is restored
-  after a restart. A task that is already inside
-  the wrap-up reserve only has that reserve left, so the revived run wraps up instead of starting
-  another worker. The per-worker cost estimate starts again from the defaults (50,000 tokens and
-  10 turns) until a worker finishes in this process.
-- **Noise governor**: `ASEC_NOISE_PROFILE=quiet|balanced|aggressive` paces requests ASEC sends to
-  targets (per-host rate, burst, in-flight limit, jitter, backoff on 429/503, short GET caching).
-  With a profile set, agents also receive low-and-slow flags for the installed scanners.
-- **Untrusted-output boundary (on by default)**: tool results are framed between nonce-tagged
-  markers so the model treats them as data, not instructions. Disable with
-  `ASEC_UNTRUSTED_BOUNDARY=0`.
-
-### Assets and coverage
-
-- **Coverage ledger and force-directed coverage graph**: in-scope assets are highlighted as tested
-  or untested, with linked intents, facts and findings per node.
-- **Company-scoped asset graph**: shared across tasks, deduplicated by the program, with
-  domain → subdomain → service → endpoint containment.
-- **ScopeSentry sync**: pull asset data from a
-  [ScopeSentry](https://github.com/Autumn-27/ScopeSentry) instance by project or task, merged by
-  company scope into the asset graph for agents to explore.
-
-  <details>
-  <summary>Syncing from ScopeSentry</summary>
-
-  - On the **Asset Sync** page, enter the ScopeSentry address and API key;
-  - Choose the targets and asset types by **project** or **task** (domains / subdomains / IPs /
-    ports / sites / endpoints…);
-  - Import: rows are merged by company asset scope and become part of the asset graph.
-
-  </details>
-- **Task categories, templates, relations and archives** for repeatable engagements.
-
-### Platform
-
-- **LLM profiles with failover**: Anthropic, OpenAI, OpenAI-compatible relays and keyless Ollama;
-  multiple profiles per task with automatic failover.
-- **Token accounting**: per-task and per-session usage, cache reads/writes, and an LLM record view
-  for every call.
-- **MCP servers, skills, memory and a workspace**: extend the agent with remote tools and reusable
-  prompt/playbook material.
-- **Optional Ghidra static analysis**: a self-hosted sidecar gives the agent `ghidra_*` tools to
-  decompile functions, extract strings and rank attack surface in native binaries; see
-  [`docs/ghidra.md`](docs/ghidra.md).
-- **Web search**: the agent's search tool uses Brave, Tavily or the opt-in Keenable backend,
-  configured in **System → Settings** with the key encrypted at rest; search can also egress
-  through its own proxy.
-- **Single binary**: the Next.js UI is embedded with `go:embed`; PostgreSQL is the only external
-  dependency.
-
----
-
-## Installation
-
-> Requires **PostgreSQL**; exploration requires an **LLM** (`ANTHROPIC_API_KEY` or
-> `OPENAI_API_KEY`, also configurable in the UI).
-
-### Option 1: one-click install script (recommended)
+On Docker Desktop for Windows and macOS, add the Desktop overlay so the isolation
+boundary holds — without it the console container crash-loops on the self-test:
 
 ```bash
-git clone https://github.com/JoshSr-AI/aegis-secops-console.git
-cd ASEC
-./install.sh
-```
-
-The script detects or installs Docker, then offers **① all-Docker** (writes `.env`, builds the
-panel, runner and sandbox images, starts the stack) or **② local build and run** (generates
-`config.json`, builds the embedded binary, starts it).
-
-Open **http://localhost:8787**; `/setup` asks for the one-time setup token printed at startup
-(`docker compose logs asec | grep "Setup token"`).
-
-The UI listens on `127.0.0.1` by default. To reach it from another machine (or from Windows when
-ASEC runs inside WSL), set `ASEC_BIND_ADDR=0.0.0.0` in `.env` (the setup token still protects the
-first-run claim), or keep loopback and use a reverse proxy or SSH tunnel.
-
-### Option 2: Docker (Compose checkout build or prebuilt GHCR image)
-
-Build from a checkout with Docker Compose:
-
-```bash
-git clone https://github.com/JoshSr-AI/aegis-secops-console.git
-cd ASEC
-cp .env.example .env            # set POSTGRES_PASSWORD, optionally ANTHROPIC_API_KEY
-docker compose build asec asec-runner
-docker compose --profile build-only build asec-worker asec-egress-proxy
-docker compose up -d
-# → http://localhost:8787
-```
-
-The two build commands are both needed: `asec-worker` and `asec-egress-proxy` are build-only
-services the runner instantiates per task, and a plain `docker compose up -d --build` skips them
-(the first task then fails with `No such image: asec-egress-proxy:local`, #900).
-
-The checkout build needs the Docker **buildx** plugin (BuildKit). Docker Desktop and
-get.docker.com include it; distro packages and Homebrew's docker CLI (Colima) may not. If
-`docker buildx version` fails, install `docker-buildx-plugin` or `docker-buildx`, or on macOS
-`brew install docker-buildx`. Without it the build stops at the first stage with
-`failed to parse platform`.
-
-The release workflow publishes a multi-arch image (`linux/amd64`, `linux/arm64`) to GitHub
-Container Registry on each `v*` tag, with tags `:latest`, `:v<version>`, and `:<version>`.
-`0.7.1` is published and the `docker pull` below works without GHCR credentials; the release
-workflow verifies that every published image pulls anonymously and fails the job otherwise.
-
-The standalone container requires an existing PostgreSQL database reachable from the container.
-Set the `ASEC_PG_*` variables below. The example uses Docker Desktop's
-`host.docker.internal` to reach PostgreSQL on the host. On native Linux Docker Engine, add
-`--add-host=host.docker.internal:host-gateway` to `docker run` for a host database, or use
-the reachable hostname of your database server.
-
-```bash
-docker pull ghcr.io/joshsr-ai/aegis-secops-console:latest
-
-mkdir -p data keys
-docker run -d --name asec \
-  --security-opt no-new-privileges:true \
-  -p 127.0.0.1:8787:8787 \
-  -p 127.0.0.1:8788:8788 \
-  -e ASEC_PG_HOST=host.docker.internal \
-  -e ASEC_PG_PORT=5432 \
-  -e ASEC_PG_USER=asec \
-  -e ASEC_PG_PASSWORD='yourpass' \
-  -e ASEC_PG_DBNAME=asec \
-  -e ASEC_PG_SSLMODE=disable \
-  -e ASEC_JWT_KEY_DIR=/app/keys \
-  -v "$PWD/data:/app/data" \
-  -v "$PWD/keys:/app/keys" \
-  ghcr.io/joshsr-ai/aegis-secops-console:latest
-# → http://localhost:8787  (docker logs asec | grep "Setup token")
-```
-
-In `docker-compose.yml` and `docker-compose.ghcr.yml`, `POSTGRES_PASSWORD` is passed to ASEC as
-its own variable. The server percent-encodes it into the connection URL, so a password may contain
-`/`, `?`, `%`, `@`, `:` or spaces. In `.env`, quote a value that contains `#`, and write `$$` for a
-literal `$`. The `ASEC_PG_*` variables take the password raw; quote it in a shell.
-
-The image includes a scanner toolchain (`nmap`, `nuclei`, `httpx`, `katana`, `ffuf`, `dalfox`,
-`sqlmap`, `ripgrep`, `curl`, `npm`, …), baked nuclei templates
-(`$NUCLEI_TEMPLATES_DIR=/opt/nuclei-templates`), bundled ffuf wordlists
-(`$WORDLISTS_DIR=/opt/wordlists`: `common.txt`, `api.txt`, `subdomains.txt`,
-`params.txt` — see `wordlists/README.md`; bigger upstream sets via
-`wordlists/fetch-seclists.sh`) and built-in `/app/skills`. The GHCR Compose file below
-persists `./keys` and `./data`; it does not mount a host `skills/` directory, so the image's
-built-in skills are used.
-
-#### Compose stack from the prebuilt image
-
-`docker-compose.ghcr.yml` runs the same ASEC + PostgreSQL stack from the released image, with no
-checkout build. It pins `0.7.1` unless `ASEC_IMAGE_TAG` overrides it. Download the file and
-`.env.example` for the initial installation:
-
-```bash
-curl -fsSLO https://raw.githubusercontent.com/BaaRai/ASEC/main/docker-compose.ghcr.yml
-curl -fsSLO https://raw.githubusercontent.com/BaaRai/ASEC/main/.env.example
-cp .env.example .env            # set POSTGRES_PASSWORD, ASEC_RUNNER_TOKEN (openssl rand -hex 32)
-docker compose -f docker-compose.ghcr.yml --profile build-only pull
-# --profile build-only also pulls asec-worker and asec-egress-proxy. The runner
-# starts them per task; without them the stack looks healthy but the first task fails.
-docker compose -f docker-compose.ghcr.yml up -d
-# → http://localhost:8787  (docker compose -f docker-compose.ghcr.yml logs asec | grep "Setup token")
-```
-
-Before an image upgrade, merge changes from the target release's
-`docker-compose.ghcr.yml` into your local copy. Preserve your `.env` and local
-overrides. For Landlock, the `asec-runner` environment needs
-`ASEC_LANDLOCK: ${ASEC_LANDLOCK:-enforce}`. Pulling images alone leaves
-older Compose files unchanged. The runner's startup log shows the configured
-mode. [Interactive results](docs/LANDLOCK.md#interactive-sessions) include
-`landlock_warning` when the worker reports degraded enforcement. Set
-`ASEC_LANDLOCK=required` if workers must refuse to run without Landlock.
-
-Changing the mode replaces existing workers at each task's next command.
-For immediate enforcement, stop and remove the affected workers during the
-upgrade. Their background processes and interactive sessions otherwise
-keep the old policy. See the [Landlock upgrade steps](docs/LANDLOCK.md#upgrading).
-
-```bash
-docker compose -f docker-compose.ghcr.yml --profile build-only pull
-# --profile build-only also updates asec-worker and asec-egress-proxy, which the
-# runner starts per task; a plain pull leaves the old sandbox images in place.
-docker compose -f docker-compose.ghcr.yml up -d
-```
-
-`ASEC_IMAGE_TAG` defaults to `0.7.1` in `docker-compose.ghcr.yml`; set it to a newer tag (for
-example `ASEC_IMAGE_TAG=v0.7.2`) to pin explicitly, or to `latest` to float. To use
-custom skills, copy them into a host directory and add `- ./skills:/app/skills` to the `asec`
-volumes, which overrides the built-in `/app/skills`, and `- ./skills:/app/skills:ro` to the
-`asec-runner` volumes, so sandboxed commands read the same skills.
-
-#### Docker Desktop on Windows and macOS
-
-Docker Desktop runs containers inside a Linux VM and serves the project's `./data`, `./keys` and
-`./skills` host directories into the container as bind mounts the server cannot lock down. The
-agent-isolation self-test (the fail-closed privilege drop) then refuses to start, so the `asec`
-container crash-loops at startup with `self-test failed ... Bash can create files in /app/data`. At
-startup the server runs as root and `chown`/`chmod`s those paths so the uid-10001 agent executor
-cannot write to them; on Docker Desktop it cannot: Windows/WSL forces the bind mount world-writable
-(`0777`) and ignores `chown`/`chmod`, while macOS serves it as a `fakeowner` filesystem that reports
-`root:root 0755` inside the container but does not enforce it, so uid 10001 can still create files.
-(That is also why the `chmod -R go-w` workaround helps on WSL but does nothing on a Mac.)
-
-Layer `docker-compose.desktop.yml` over the base file to swap those three host bind mounts for
-Docker-managed named volumes, which live inside the VM's own filesystem where the server's
-permission hardening takes effect, so isolation stays **enabled** (no `-dev-insecure-no-isolation`):
-
-If you are migrating an **existing bind-mount deployment** whose Postgres database already holds
-encrypted secrets, seed the named `keys` and `data` volumes **before the first `up`** (or set
-`ASEC_SECRET_KEY`), otherwise ASEC will refuse to start against a database with sealed secrets and
-an empty `keys` volume:
-
-```bash
-docker compose -f docker-compose.yml -f docker-compose.desktop.yml create asec
-docker compose -f docker-compose.yml -f docker-compose.desktop.yml cp ./keys/. asec:/app/keys
-docker compose -f docker-compose.yml -f docker-compose.desktop.yml cp ./data/. asec:/app/data
-```
-
-Then start the stack:
-
-```bash
-# From this checkout — the build-only sandbox images need an explicit build (#900):
-docker compose build asec asec-runner
-docker compose --profile build-only build asec-worker asec-egress-proxy
 docker compose -f docker-compose.yml -f docker-compose.desktop.yml up -d
-# or, from the prebuilt image (use -f docker-compose.ghcr.yml in the migration commands above too):
-docker compose -f docker-compose.ghcr.yml -f docker-compose.desktop.yml up -d
 ```
 
-Keep the same `-f` pair for every later `docker compose` command (`logs`, `up -d asec`, `down`,
-`cp`): `-f docker-compose.yml -f docker-compose.desktop.yml` for local builds, or
-`-f docker-compose.ghcr.yml -f docker-compose.desktop.yml` when running the prebuilt GHCR image. The
-named volumes persist across rebuilds, but `data` and `keys` are no longer directly browsable at the
-project path — inspect or back them up with
-`docker compose -f docker-compose.yml -f docker-compose.desktop.yml cp asec:/app/data ./data` (and
-the same for `/app/keys`, substituting `-f docker-compose.ghcr.yml` for GHCR). `/app/skills` is seeded
-from the image's baked skills the first time the volume is created; with a local checkout you can
-refresh it with
-`docker compose -f docker-compose.yml -f docker-compose.desktop.yml cp ./skills/. asec:/app/skills`,
-while GHCR-only installs without a checkout can either stop the stack (`down`) and remove the
-`skills` volume so the next start re-seeds built-in skills from the new image, or bind-mount a host
-directory of custom skills. **Native-Linux installs on a Linux filesystem do not need this overlay**
-— there host bind mounts enforce POSIX ownership and modes, so the default `docker-compose.yml`
-already passes the self-test and keeps `./data`, `./keys` and `./skills` on the host. (Note: Docker
-Engine inside WSL2 with the repository under `/mnt/c` hits the same `0777` bind-mount limitation as
-Docker Desktop — either use this overlay or move the repository onto WSL2's native Linux ext4
-filesystem.)
-
-For remote MCP you can choose `http` (Streamable HTTP) or `sse` (legacy SSE) in system settings.
-Legacy SSE servers usually establish the event stream with `GET /sse` and receive JSON-RPC over
-`/message?sessionId=...`; configure the URL as `/sse` and send `Authorization: Bearer <token>`.
-
-### Optional: Ghidra static binary analysis
-
-An optional sidecar adds Ghidra's `analyzeHeadless` behind the built-in `ghidra_*` tools and the
-`ghidra` skill: upload a binary from the run directory, poll the analysis, then decompile functions,
-list strings and rank the attack surface. Binaries are analyzed, never executed.
+### With the published image
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.ghidra.yml up -d
+docker compose -f docker-compose.ghcr.yml --profile build-only pull
+docker compose -f docker-compose.ghcr.yml up -d
 ```
 
-The opt-in overlay starts the digest-pinned `ghidra-headless-rest` image on an isolated
-`internal: true` Compose network (no host port, no outbound egress, `read_only`, `cap_drop: ALL`,
-`no-new-privileges`, `pids_limit`/`mem_limit`/`cpus`) and attaches `asec` to both `default` and
-`ghidra-internal` (`ASEC_GHIDRA_URL=http://ghidra:9090`). Without the overlay nothing changes and
-the tools report that the service is not configured. See [`docs/ghidra.md`](docs/ghidra.md) for the
-trust boundary, tool list, resource use and troubleshooting.
+The published image is `ghcr.io/joshsr-ai/aegis-secops-console`. The Compose file pins an
+explicit tag; an upgrade is an edit of `ASEC_IMAGE_TAG`, not an implicit pull of a moving
+tag.
 
-### Option 3: prebuilt binaries (Releases)
-
-Download the zip for your platform from [Releases](https://github.com/JoshSr-AI/aegis-secops-console/releases). It
-contains `asec`, `start.sh` (`start.bat` on Windows), `skills/` and `config.example.json`:
+### Verify the deployment
 
 ```bash
-cp config.example.json config.json   # fill in the database connection
-./start.sh                           # → http://localhost:8787
+# 1. The containers are up and the database is healthy.
+docker compose ps
+
+# 2. The console answers and reports its build.
+curl -fsS http://127.0.0.1:8787/api/health | head -c 400; echo
+
+# 3. The startup snapshot shows the effective configuration
+#    (the DSN is redacted; no key or token value is ever logged).
+docker compose logs asec | grep "\[config\] snapshot"
+
+# 4. The isolation self-test passed.
+docker compose logs asec | grep "\[isolation\] self-test passed"
+
+# 5. The recording proxy is listening.
+docker compose logs asec | grep "listening"
 ```
 
-Start with `start.sh` / `start.bat`, not `./asec`: it is a daemon script that restarts the process
-after a backoff. To keep it in the background: `nohup ./start.sh >asec.log 2>&1 &`.
+If step 4 prints nothing and the container is restarting, read
+[the isolation section](#startup-self-test-agent-isolation-fail-closed) — it is the
+expected cause. The snapshot line in step 3 also reports the key directory it used, the
+DSN source and the noise profile, which is the fastest way to catch a mis-set variable.
 
-#### Verifying a release
-
-Each release attaches `SHA256SUMS` and a CycloneDX SBOM, `asec-<tag>.cdx.json` (Go modules in the
-linux/amd64 binary, the frontend `package-lock.json`, `go.mod`/`go.sum`), next to the zips. The zips
-also carry a GitHub build provenance attestation. Releases published before this was added have
-neither.
+### From source
 
 ```bash
-sha256sum -c SHA256SUMS                           # add --ignore-missing if you downloaded only some zips
-gh attestation verify <zip> --repo BaaRai/ASEC   # built by this repository's release workflow
+# Backend only, on 127.0.0.1:8787.
+go run ./cmd/asec
+
+# Backend and UI, with the recording proxy on :8788.
+./dev.sh
+
+# Or, the UI on its own:
+cd web && npm install && npm run dev     # :3000, /api proxied to the backend
 ```
 
-### Option 4: build the single binary from source
+The privilege drop needs root: the server applies it only when it runs as root, and
+the startup is fail-closed. Run the source build as root, or set
+`ASEC_ALLOW_UNISOLATED=1` on a throwaway development host. (The comment in `dev.sh`
+still describes the older behaviour, where a non-root start degraded silently; the
+current code refuses to start instead.)
 
-Requires Node.js >= 20.9 (Node 22 LTS recommended; the frontend uses Next.js 16) and Go. `./build.sh` checks the Node version up front.
+### Build the binary yourself
 
 ```bash
-cd web && npm ci && npm run build:static && cd ..
-cp -r web/out server/webui/dist
-CGO_ENABLED=0 go build -tags embedui -o asec ./cmd/asec
-./start.sh
+./build.sh --target linux/amd64          # one target
+./build.sh --release                      # the supported release matrix, packaged
 ```
 
-Only `-tags embedui` embeds the frontend into the binary.
+`build.sh` honours `ASEC_BUILD_VERSION`, `ASEC_REVISION`, `ASEC_OUTPUT`,
+`ASEC_SKIP_FRONTEND`, `ASEC_SKIP_NPM_CI` and `ASEC_COMPRESS`. The Docker build stage
+calls the same script, so the image binary and a released binary come from one build
+path.
 
-### Option 5: cross-platform release archives
-
-`build.sh` builds and embeds the frontend, strips debug info, and writes zips for Linux
-amd64/arm64, macOS amd64/arm64 and Windows amd64 by default:
+### Run the checks
 
 ```bash
-./build.sh --release
-# output: dist/asec-<version>-*.zip
-
-ASEC_TARGETS=linux/amd64,windows/amd64 ./build.sh --release
-./build.sh --target linux/amd64 --upx
+./scripts/verify.sh          # the CI checks locally
+./scripts/verify.sh --full   # adds -race and the web static build
+./scripts/verify.sh --go-only
 ```
-
-UPX is disabled by default: self-extracting binaries may be incompatible with some kernels,
-virtualization environments or security policies. Pass `--upx` only after confirming the target
-runtime supports it.
 
 ---
 
-## Configuration
+## Operating an instance
 
-**Database** (`config.json`, `ASEC_PG_DSN`, or `ASEC_PG_*` environment variables — see [External PostgreSQL](#external-postgresql)):
+### Health, logs and diagnostics
 
-```json
-{
-  "database": {
-    "host": "127.0.0.1", "port": 5432,
-    "user": "asec", "password": "yourpass",
-    "dbname": "asec", "sslmode": "disable"
-  }
-}
-```
+| Endpoint | What it gives you |
+|---|---|
+| `GET /api/health` | Liveness. Answered without a token; a caller with a valid session also gets the service name, the build version and the isolation mode (`isolated` or `degraded`). |
+| `GET /api/ready` | Readiness. |
+| `GET /api/stats` | Engine mode, whether a model is configured, and traffic counters. |
+| `GET /api/logs`, `GET /api/logs/stream` | The live backend log sink; the UI shows it under **System → Logs**. The startup snapshot is there too. |
+| `GET /api/logs/history` | Persisted log entries, oldest first. |
 
-**LLM**: `export ANTHROPIC_API_KEY=sk-...` (or `OPENAI_API_KEY`), or configure it in the UI's
-"LLM Configuration" page, which can also add a local Ollama server as a keyless provider (format
-"Ollama", default base URL `http://127.0.0.1:11434/v1`). Optional:
-`ASEC_LLM_PROVIDER` (`anthropic | openai | openai-responses | ollama | bedrock-gateway`), `ASEC_LLM_MODEL`,
-`ASEC_LLM_BASE_URL`, `ASEC_LLM_PROXY`. The model list and the connection test only reach public addresses; to test a local server, add its exact `host:port` to `ASEC_LLM_PRIVATE_ENDPOINTS` (comma-separated, for example `host.docker.internal:11434`). On a self-hosted model, see [docs/local-models.md](docs/local-models.md) for the four settings that decide whether a task can finish by proof.
-
-**Base URL gotcha**: for the Anthropic format, enter the host **without** `/v1` (for example
-`https://api.anthropic.com`); ASEC appends `/v1/messages`. OpenAI-format providers append
-`/chat/completions` (or `/responses` for `openai-responses`), so their base **does** end in `/v1`
-(for example `https://api.openai.com/v1`).
-
-**Responses extra arguments**: For an **OpenAI (Responses API)** profile, enter a JSON
-object in **Extra arguments (JSON)** to add top-level fields to each request. ASEC rejects
-fields it already controls, including `store` and `prompt_cache_key`. For example, an
-approved [Daybreak Blue](https://developers.openai.com/api/docs/guides/daybreak) project
-using `gpt-5.6-sol` can enter `{"access_programs":{"cyber":"daybreak_blue"}}`.
-Choose the model and access-program value from the linked guide; the UI does not infer a
-program from a model name. Test the connection before using the profile.
-
-**OpenAI-compatible gateways**: any provider that serves an OpenAI-style
-`/v1/chat/completions` endpoint works through the **OpenAI** format — no dedicated format
-needed. Create a profile with format **OpenAI**, set **Base URL** to the gateway's `/v1`
-root, paste the key, then click the **↻** button next to *Model* to load the provider's
-catalog (`GET /v1/models`) and pick a model; models the provider adds later appear on the
-next refresh. For example, a gateway at `https://api.example.com/v1` uses an API key from its
-console.
-
-**Bedrock gateway**: select **Bedrock gateway** in System → LLM for a gateway that
-exposes the Bedrock `InvokeModel` and `InvokeModelWithResponseStream` paths and accepts
-bearer-token authentication. Enter the gateway's base URL (for example,
-`https://gateway.example.com/bedrock`), the full Bedrock model ID, and the token
-in **Bearer token**. If required, enter static headers as one `Name: Value` per line
-in **Custom gateway headers**. ASEC adds `/model/{model}/invoke` (or
-`/invoke-with-response-stream`), sends `anthropic_version: bedrock-2023-05-31`,
-and decodes Bedrock's binary event stream. InvokeModel may return either an
-Anthropic message or an OpenAI chat completion (`choices[].message.content`,
-with reasoning in `message.reasoning`); ASEC adapts the chat completion into
-the same message shape, including when it arrives as `chat.completion.chunk`
-frames. If the gateway rejects the Anthropic request body with HTTP 400, ASEC
-retries once with an OpenAI chat-completion body and keeps that format for later
-requests. Enter the model ID manually; this
-gateway format does not have a model-list operation. The token and custom header
-values are encrypted in the database and are write-only in the UI. Editing the
-gateway URL requires re-entering the token, so saved credentials cannot be sent
-to a different host by changing the URL. This format is for bearer-authenticated
-gateways; direct AWS Bedrock with SigV4 credentials is not supported.
-
-For environment-based setup, set `ASEC_LLM_PROVIDER=bedrock-gateway`,
-`ASEC_LLM_BASE_URL`, `ASEC_LLM_MODEL`, and `ASEC_LLM_API_KEY`. Optional
-`ASEC_LLM_CUSTOM_HEADERS` uses the same newline-separated `Name: Value` format.
-
-**Task archive storage**: local disk by default. Set `ASEC_ARCHIVE_STORAGE=s3` to
-store cold task packages in an S3-compatible bucket and release their local
-package space after verification. Existing local archives remain usable. See
-[Task archive storage](docs/task-archive-storage.md) for configuration, permissions,
-integrity checks, temporary disk requirements and recovery.
-
-**Concurrency**: work agents per task, in "System Settings" (default 3).
-
-**Untrusted-output boundary (on by default)**: tool results for the worker, planner, chat and main
-agent are framed between nonce-tagged markers so the model treats them as data, not instructions.
-Unset or empty, the boundary is on; set `ASEC_UNTRUSTED_BOUNDARY=0` (or `false` / `off` / `no`) to
-disable it. Cost: about 154 bytes per tool result plus one system note.
-
-**Polling and failure loops**: a worker that repeats the same read-only Bash or WebFetch call, with
-a sleep between the calls, and gets the same response pauses for operator input. The same guard
-covers `ExecuteExtraTool` (every deferred custom tool and every MCP tool) and a direct `mcp__…`
-call. The signature is the tool name plus a canonical JSON fingerprint of its parameters, so key
-order and whitespace do not hide a repeat, and a wrapped Bash or WebFetch call keeps that tool's
-existing rule. By default, a changed response starts a new streak, even for browser reads.
-Automatic classification uses only the tool part of `mcp__<server>__<tool>` to recognize
-waits and writes. An extra `__` makes the boundary ambiguous and resets the streak.
-Writes (such as `click`, `type`, `fill`, `submit`, or an HTTP
-`POST` / `PUT` / `PATCH` / `DELETE`) break the streak. `SearchExtraTools`, `ask_operator`,
-`record_fact`, and the other platform tools keep resetting it. Three repeats is the default
-(`ASEC_ANTIPOLL_REPEAT`, integer 2–100; unset or invalid stays 3).
-Set `ASEC_ANTIPOLL_EXTRA_RESPONSE_HASH=0` (or `false` / `off` / `no`) to count extra-tool reads
-by call signature alone. Otherwise, the responses must match.
-`ASEC_ANTIPOLL_EXTRA_TOOLS` is a comma-separated list of additional exact tool names or prefixes
-ending in `*` (`browser_*`) for tools that run outside `ExecuteExtraTool` and `mcp__…`.
-To override automatic classification, list full tool names separated by commas. These lists are
-empty by default, ignore case and do not accept wildcards. Use the same name for a direct call
-and for the tool inside `ExecuteExtraTool`. No separate `ASEC_ANTIPOLL_EXTRA_TOOLS` entry is needed.
-
-```dotenv
-ASEC_ANTIPOLL_READ_TOOLS=mcp__foo__get_status
-ASEC_ANTIPOLL_WAIT_TOOLS=mcp__foo__wait
-ASEC_ANTIPOLL_MUTATE_TOOLS=mcp__foo__custom_action
-```
-
-A read uses the normal response check. A wait acts like `Sleep`: its result, even `OK` or an empty
-string, does not replace the previous read. A write resets the streak. If a name appears in several
-lists, a write takes priority over a wait, and a wait over a read. The fixed rules for `Bash`,
-`WebFetch`, `Sleep` and reserved names such as `record_fact` and `knowledge_lookup` still apply.
-
-A separate failure loop pauses the worker after the same
-call fails with the same error three times (`ASEC_FAILLOOP_REPEAT`, same default and range), and
-an `ExecuteExtraTool` or MCP failure is counted under the inner tool name. Neither knob changes
-Bash or WebFetch matching.
-
-**Noise profile (off by default)**: `ASEC_NOISE_PROFILE` paces the requests ASEC sends to targets
-(WebFetch, HTTP custom tools, the enrich probe). Unset or `off` keeps today's behaviour: no limit,
-no cache. `quiet` = 2 req/s per host (burst 4, 1 in flight), `balanced` = 5 req/s (burst 10, 2 in
-flight), `aggressive` = 20 req/s (burst 40, 4 in flight). A profile adds jitter, backs off on
-429/503 (honours `Retry-After`, bounded retries, GET/HEAD/OPTIONS only), deduplicates identical
-in-flight GETs and caches them briefly (60/30/10 s; never POST/PUT/PATCH/DELETE), and logs a
-per-host noise line each minute. `ASEC_TARGET_USER_AGENT` sets a User-Agent on target requests
-that carry none. With traffic capture on, Bash commands that use the proxy (curl, wget,
-python-requests) are paced too, per host by the same rate and jitter, and counted in the same
-per-host lines. The in-flight caps, retries and cache apply only to ASEC's own requests. This is
-best effort, not a security boundary. Raw scanners such as nmap are not paced, and neither is a
-command that bypasses the proxy (`--noproxy`, a removed proxy variable). With capture off,
-nothing launched from Bash is paced. The low-and-slow prompt block supplies the rate flags in
-every case.
-The **Target noise** card in System settings sets the profile at runtime (no restart) and shows the
-per-host counters; once saved, that setting takes precedence over `ASEC_NOISE_PROFILE`.
-
-**Target backoff and sterile sweeps (on by default, with traffic capture)**: whatever the noise
-profile, a host that answers a proxied request with a rate limit (429, 503 with `Retry-After`, a
-bot check) gets a pause (`Retry-After`, 30 s at most), then one request at a time, and full speed
-again as it answers normally. `ASEC_TARGET_BACKOFF=off` turns this off. When a worker gets 400
-"not found" answers in a row on varied paths of a host, without one new route, its Bash result
-says so; at 1600 the command is stopped. A new route starts the count again. A host that answers
-every unknown path with the same page counts as "not found". `ASEC_NOT_FOUND_STORM` sets the 400,
-and `off` turns the detection off.
-
-**Tool hints (on by default, with traffic capture)**: when a worker does by hand in Bash what a
-compiled tool does exactly, the result of the command names the tool. Three different requests that
-a WAF refuses on one endpoint (403/406) point to RawHTTP `waf_differential`; parallel copies of one
-changing request, or three changing requests to a route such as `/redeem` or `/transfer`, point to
-RaceHTTP; conflicting framing written by hand in one request (`Transfer-Encoding` with
-`Content-Length`, or either of them twice) points to RawHTTP `desync_probe`. Each hint is given once per
-intent (per endpoint for the WAF) and never stops a command. `ASEC_BASH_PREEMPT_REPEAT=off` turns
-the hints off with the loop detection.
-
-**DNS enrichment egress (own boundary)**: the async enrichment engine queries DNS directly, not
-through the recording proxy, so a configured HTTP proxy neither carries nor hides those lookups.
-`ASEC_DNS_RESOLVERS` selects the resolvers: unset uses the deployment's `/etc/resolv.conf`,
-`off` disables DNS enrichment, and a comma-separated list of `IP`, `IP:port` or `host:port`
-entries restricts it to those resolvers. Without a usable resolver, enrichment stays disabled
-instead of falling back to a public resolver.
-
-**Scanner User-Agent (opt-in per task)** adds a stable ASEC User-Agent to supported
-target requests so defenders can correlate them with an approved assessment. See the
-[configuration and WAF triage guide](docs/scanner-user-agent.md).
-
-**Low-and-slow agent guidance (off by default)**: when a noise profile is set, the planner, worker,
-main agent and chat agents receive a code-owned prompt block with the profile's per-host limits and
-exact rate/delay flags for the installed scanners. It tells them to test one host at a time, back
-off on 429/503 and never raise the rate to meet a deadline.
-
-**Run budgets (off by default)**: `ASEC_TASK_BUDGET_TOKENS` / `ASEC_TASK_BUDGET_TURNS` cap a
-task's total spend (planner rounds and workers); `ASEC_INTENT_BUDGET_TOKENS` /
-`ASEC_INTENT_BUDGET_TURNS` cap one worker run. Unset or `0` means unlimited. A worker is not
-started when the remaining task budget cannot cover its estimated cost (the average of finished
-workers, else 50,000 tokens and 10 turns). Near the wrap-up reserve (the larger of 5% and 20,000
-tokens, and 2 turns) the task enters a forced wrap-up: the planner writes a summary and final goal
-judgment, and workers may only write back. The task then ends `done` if its goals are met, else
-`timeout`. A normal planner round is only started when the remaining budget covers the planner
-estimate and the next worker's; once spend exceeds the task budget plus the reserve, the final
-planner round is skipped and the task settles without a final goal judgment (`timeout`).
-Practical floor: below 50,000 tokens no worker starts; 50,000-70,000 typically gives one
-worker then wrap-up; pick well above 70,000 for real exploration. Planner, worker, judge, and
-compactor rows in `llm_usage` are counted back into the cap when a ledger is created, including
-after a restart and after a revived run drops its ledger. A restored task already inside the
-wrap-up reserve does not get another worker: only that reserve remains, and the run wraps up.
-Automatic revival from agent tools (`set_goals`, `add_intent`) refuses timed-out, settling and
-budget-exhausted tasks; an operator resume from the console or the chat still works while no run
-budget is exhausted.
-Chat, goal decomposition, and side questions are stored on the same task and are not counted.
-The per-worker average is not restored (usage rows have no run boundary), so the estimate starts
-from the defaults until a worker finishes in this process.
-
-**World model sidecar (off by default)**: `ASEC_JEPA_MODE` (`off | shadow | active`) lets the
-panel ask the optional `asec-jepa` sidecar to score the traffic a task's recording proxy captured,
-from secret-free structural descriptions. It never widens scope or forbids a request, and a slow or
-dead sidecar never blocks a task. The model starts untrained: record transitions with
-`ASEC_JEPA_RECORD=true` and train it first, or download a published checkpoint. Start it with
-the `docker-compose.jepa.yml` overlay (or `jepa.enabled` in Helm); see [docs/jepa.md](docs/jepa.md).
-
-**Common flags**: `./start.sh -addr :8787 -proxy :8788` (`-addr` frontend/API, `-proxy` traffic
-recording proxy).
-
-### External PostgreSQL
-
-ASEC already supports an external PostgreSQL 16+ instance — the `postgres` service in
-`docker-compose.yml` is only the bundled default. Because the database is startup configuration and
-the system's single source of truth, there is no runtime database switcher in the UI: change the
-environment variables and restart the server to point at another instance.
-
-Configure the connection with either a full connection string or individual parts:
-
-- **`ASEC_PG_DSN`**: full PostgreSQL connection URL (for example
-  `postgres://asec:pass@db.example.internal:5432/asec?sslmode=require`). When set, it takes
-  precedence over the `ASEC_PG_*` variables and you are responsible for percent-encoding any
-  URL-special characters in the username or password.
-- **`ASEC_PG_*` parts** (recommended when passwords contain `/`, `?`, `%`, `@`, `:`, or spaces —
-  ASEC percent-encodes the user and password and removes `ASEC_PG_PASSWORD` from the environment
-  at startup):
-  - `ASEC_PG_HOST` — PostgreSQL host
-  - `ASEC_PG_PORT` — PostgreSQL port (default `5432`)
-  - `ASEC_PG_USER` — database user
-  - `ASEC_PG_PASSWORD` — database password (raw, not URL-encoded)
-  - `ASEC_PG_DBNAME` — database name
-  - `ASEC_PG_SSLMODE` — TLS mode (`disable`, `require`, `verify-ca`, `verify-full`)
-
-#### Compose without the bundled `postgres` service
-
-To run ASEC against an external PostgreSQL server with Docker Compose, remove the `postgres`
-service, the `depends_on` block, and the `pgdata` volume from `docker-compose.yml`, and point
-`asec` at your database:
-
-```yaml
-services:
-  asec:
-    image: ghcr.io/joshsr-ai/aegis-secops-console:latest
-    security_opt:
-      - "no-new-privileges:true"
-    environment:
-      # Option A: individual parts (recommended; percent-encodes special characters)
-      ASEC_PG_HOST: ${ASEC_PG_HOST:?Set ASEC_PG_HOST in .env}
-      ASEC_PG_PORT: ${ASEC_PG_PORT:-5432}
-      ASEC_PG_USER: ${ASEC_PG_USER:-asec}
-      ASEC_PG_PASSWORD: ${ASEC_PG_PASSWORD:?Set ASEC_PG_PASSWORD in .env}
-      ASEC_PG_DBNAME: ${ASEC_PG_DBNAME:-asec}
-      ASEC_PG_SSLMODE: ${ASEC_PG_SSLMODE:-require}
-      # Option B: full DSN (overrides ASEC_PG_* when set)
-      # ASEC_PG_DSN: ${ASEC_PG_DSN}
-      ASEC_JWT_KEY_DIR: /app/keys
-    ports:
-      - "${ASEC_BIND_ADDR:-127.0.0.1}:8787:8787"
-      - "127.0.0.1:8788:8788"
-    volumes:
-      - ./data:/app/data
-      - ./keys:/app/keys
-    restart: unless-stopped
-```
-
-#### Local disk usage (`data/`)
-
-Moving PostgreSQL to an external host does **not** move the runtime `data/` directory off local
-disk. `data/` still stores spilled HTTP/TCP traffic blobs (`data/traffic/_blobs`), LLM
-transcripts, task working files, and local task archives, so heavy workloads can still fill the
-host disk if `data/` is on a small volume. Mount `data/` on a suitably sized volume, and consider
-setting `ASEC_ARCHIVE_STORAGE=s3` (see [Task archive storage](docs/task-archive-storage.md)) to
-offload cold task archives to object storage.
-
-### Reverse proxy deployment (HTTPS / exposing only 443)
-
-The frontend, API and SSE stream share port 8787 (the binary listens on `127.0.0.1:8787` by
-default; the Docker container publishes on `127.0.0.1`), and the activity stream is same-origin by
-default, so **no `NEXT_PUBLIC_SSE_BASE` is needed**: expose 443 and keep 8787 internal.
-
-SSE keeps a long-lived connection with continuous pushes, so the proxy **must disable buffering**;
-otherwise the browser connects but never receives events.
-
-Redirect plain HTTP first, so a bookmarked `http://` URL never reaches the app unencrypted:
-
-```nginx
-server {
-    listen 80;
-    server_name your.domain.com;
-    return 301 https://$host$request_uri;
-}
-```
-
-Then the TLS server:
-
-```nginx
-server {
-    listen 443 ssl;
-    server_name your.domain.com;
-    # ssl_certificate / ssl_certificate_key ...
-
-    location / {
-        # 512 MiB combined file limit plus 1 MiB of multipart metadata.
-        client_max_body_size 513m;
-        proxy_request_buffering off;
-
-        proxy_pass http://127.0.0.1:8787;
-        proxy_set_header Host $host;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-
-        # SSE essentials: buffering off, long timeouts, HTTP/1.1
-        proxy_buffering off;
-        proxy_cache off;
-        proxy_read_timeout 3600s;
-        proxy_http_version 1.1;
-        proxy_set_header Connection "";
-    }
-}
-```
-
-**Login rate limit behind a proxy**: login allows 10 attempts per minute per client IP. Behind a
-proxy every request comes from the proxy's address, so without further setup all users share one
-budget and an attacker who fails 10 logins blocks everyone, admin included, for up to 15 minutes.
-Keep the `X-Forwarded-For` line and set `ASEC_TRUSTED_PROXIES` (comma-separated CIDRs, empty by
-default) to the address ASEC sees the proxy connect from:
-
-- **nginx and ASEC both on the host** (binary, `./start.sh`): the peer is `127.0.0.1`; start ASEC
-  with `ASEC_TRUSTED_PROXIES=127.0.0.1/32`.
-- **nginx on the host, ASEC in Docker** (`docker-compose.yml`): the connection reaches the
-  container from the Docker bridge gateway (a `172.x` address), not from `127.0.0.1`. Find it with
-  `docker network inspect asec_default --format '{{(index .IPAM.Config 0).Gateway}}'` (the network
-  is `<project directory>_default`), put `ASEC_TRUSTED_PROXIES=<gateway>/32` in `.env`, then
-  `docker compose up -d`.
-
-For a peer in that list, ASEC reads `X-Forwarded-For` from the right and takes the first address
-that is not a trusted proxy; from any other peer the header is ignored. Trust only proxies you run:
-a trusted peer can claim any client address.
-
-**Security headers**: every response carries `X-Content-Type-Options: nosniff`, a same-origin
-referrer policy and a `frame-ancestors 'self'` CSP; console documents additionally get a
-`Permissions-Policy` and COOP/CORP. `Strict-Transport-Security` is sent only when the request is
-known to be HTTPS: directly over TLS, or via `X-Forwarded-Proto: https` from a trusted proxy. The
-same list above enables it, so with nginx in front, the 443 server answers with HSTS after you set
-`ASEC_TRUSTED_PROXIES`.
-
-**Embedding the console**: set `ASEC_FRAME_ANCESTORS` to a comma-separated list of HTTPS parent
-origins (for example `https://console.example.com`) to let a control plane show the console in an
-iframe. When the list is non-empty the CSP `frame-ancestors` carries those origins and
-`X-Frame-Options` is omitted. Empty (the default) keeps `frame-ancestors 'self'` and
-`X-Frame-Options: SAMEORIGIN`. Only list origins you control: a page on one of them can frame the
-console with the signed-in operator's session. Plain HTTP is not accepted (CSP would also match its
-HTTPS upgrade).
-
-> Only when SSE needs a different origin from the page (e.g. a dedicated subdomain) should you set
-> `NEXT_PUBLIC_SSE_BASE` **at build time** (it is baked into the static bundle during `next build`;
-> setting it at container runtime has no effect).
-
----
-
-## Operations
-
-### Troubleshooting an empty tool call
-
-In the task's session transcript, expand the affected tool call and compare **Command** and
-**Output**. The `UNTRUSTED_OUTPUT` markers identify the boundary around tool output. They are
-expected and should stay enabled while troubleshooting.
-
-- **Command shows `{}`.** The recorded tool input is an empty JSON object. For a tool that
-  requires a command, this means its command argument was missing. Check which model and version
-  produced the call.
-- **Command shows `(empty)` or `(failed to load)`.** The transcript has no input detail to display
-  or could not fetch it. If the session record contains a command, include that discrepancy in a
-  report.
-- **Output shows `[]`.** This is the recorded result body. Check the row's success or failure
-  indicator and its input separately before drawing conclusions about what ran.
-
-For a recurring problem, share the ASEC version or commit, the model and version, and a sanitized
-excerpt of the affected input and result. Remove credentials, target data, and other sensitive
-content before sharing.
-
-### Reviewing a published vulnerability advisory
-
-See [Reviewing a published vulnerability advisory](docs/operator-advisory-review.md) for the
-CVE and GHSA review workflow.
-
-### Backups
-
-`scripts/backup.sh` dumps the Postgres database (and optionally the data directory) with
-timestamped output and rotation:
+### Backup and restore
 
 ```bash
-scripts/backup.sh --with-data          # db dump + host data/ archive, keep 14
-scripts/backup.sh --keep 7             # db only, keep 7
+./scripts/backup.sh                        # database dump only, 14 rotations
+./scripts/backup.sh --with-data --keep 30  # also archives the data/ bind mount
 ```
 
-> **With `docker-compose.desktop.yml` (named volumes):** `--with-data` archives the host `./data`
-> directory, not the Docker-managed `data` volume. Back up the named volume directly via
-> `docker compose -f docker-compose.yml -f docker-compose.desktop.yml cp asec:/app/data ./data`
-> (use `-f docker-compose.ghcr.yml -f docker-compose.desktop.yml` for GHCR), or archive it with
-> `docker run --rm -v <project>_data:/from:ro -v "$PWD/backups":/to alpine tar -czf /to/asec-data.tar.gz -C /from .`
-> (where `<project>_data` is the Compose project's `data` volume — inspect volume names with
-> `docker compose -f docker-compose.yml -f docker-compose.desktop.yml config --volumes` and
-> `docker volume ls`; back up the project's `keys` volume the same way).
-
-With the `postgres` service running and the target database empty, restore the dump:
+The dump runs inside the `postgres` service, so no host `psql` is needed. To restore
+into an empty database:
 
 ```bash
-gunzip -c backups/asec-db-<timestamp>.sql.gz | docker compose exec -T postgres \
+gunzip -c backups/asec-db-<ts>.sql.gz | docker compose exec -T postgres \
   sh -c 'exec psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
 ```
 
-Stored secrets (LLM API keys, proxies and gateway custom headers, MCP env, task credentials, notification channel config,
-the chat bot token,
-Brave/Tavily search keys, web search and global proxies, the execution spec of custom tools, the
-capture-proxy rewrite rules) are
-encrypted in the database with the key in `keys/secret.key` (generated at first start, mode 0600,
-next to `jwt.key`). **A database backup without that key cannot restore those secrets**: back up
-`keys/` with the dump, separately. Deployments without a persistent disk set
-`ASEC_SECRET_KEY` (32 bytes, base64 or hex, e.g. `openssl rand -base64 32`). ASEC refuses to start
-when the database holds encrypted secrets and no key is available.
+Back up `/app/keys` (that is, `./keys` on the host) as well. Without `secret.key` the
+restored database cannot be decrypted, and without `jwt.key` every session is invalid.
 
-Daily cron example (03:20, operator crontab):
+Schema migrations are forward-only. An older binary refuses to start against a database
+that carries a migration it does not ship, so take a dump before upgrading.
 
-```
-20 3 * * * cd /path/to/ASEC && scripts/backup.sh --with-data >> backups/backup.log 2>&1
-```
-
-### Updating and upgrading
-
-> Upgrading swaps the program and never touches data: the Postgres volume `pgdata`, `./data`
-> (traffic index, task files, transcripts), `./keys` (`jwt.key`, `secret.key`) and `./skills` are
-> preserved. **No manual database step is needed**: on every start ASEC applies its embedded
-> `schema.sql` baseline, then any pending numbered migration from `db/migrations/`, in order, each
-> in its own transaction. Restarting the new binary is the upgrade. Back up `./data`, `keys/` and
-> the database before upgrading.
-
-> **On the [Docker Desktop overlay](#docker-desktop-on-windows-and-macos) (Windows/macOS)**, `data`,
-> `keys` and `skills` are named volumes rather than host directories. `data` and `keys` carry across
-> upgrades the same way, but the `skills` volume is seeded from the image only when it is first
-> created, so a newer image's updated built-in skills do not reach an existing volume. After
-> upgrading, either refresh it from a local checkout with `docker compose -f docker-compose.yml -f
-> docker-compose.desktop.yml cp ./skills/. asec:/app/skills`, or — for GHCR installs without a
-> checkout — stop the stack first (`docker compose -f docker-compose.ghcr.yml -f
-> docker-compose.desktop.yml down`, or `-f docker-compose.yml` for local builds) before removing the
-> volume (`docker volume rm <project>_skills`, checking the project's volume name via `docker compose ... config --volumes` / `docker volume ls`) so the next start re-seeds built-in skills from the new
-> image (alternatively, bind-mount a host directory of custom skills).
-
-**Update banner (opt-in, off by default)**: start ASEC with `ASEC_UPDATE_CHECK=1` to ask the
-public GitHub releases API for the latest tag, at most once per 24 hours (cached in memory; a
-failed check is not retried within that window). When the release is newer, the web UI shows a
-dismissible strip linking to Releases. The request sends only `User-Agent: asec-update-check`.
-Unset, ASEC makes no update request and shows no banner.
-
-#### Upgrading from a clone made before 2026-10-23
-
-The repository history was rewritten that day to drop a personal email address from the commit
-metadata. A clone made before then cannot fast-forward, and `./update.sh` now stops instead of
-silently rebuilding stale code. Recover once, then upgrade normally:
+### Rotating keys
 
 ```bash
-git stash                 # only if you have local changes
-git fetch origin
-git reset --hard origin/main
-git stash pop             # only if you stashed
+./scripts/rotate-secrets.sh                      # key dir ./keys, DSN from the environment
+./scripts/rotate-secrets.sh --key-dir /app/keys  # or point it at the key directory
 ```
 
-Your data is unaffected: `./data`, the `pgdata` volume and `./skills` are not part of git history.
+The script stages the new keys, re-encrypts every sealed row, bumps the password
+version and then moves the new keys into place with an atomic rename. Rotating
+`secret.key` therefore invalidates active sessions as well; rotating `jwt.key`
+invalidates every session. **Restart the console afterwards** so it loads the new
+keys. Plan a short maintenance window.
 
-#### Option 1: one-click update script
-
-```bash
-cd ASEC
-./update.sh
-```
-
-The script optionally `git pull`s, then offers **① Docker update** (rebuilds the panel, runner and
-sandbox images, then recreates `asec` and `asec-runner`) or **② local build update** (rebuild the
-frontend static assets, then recompile `./asec`; restart the process for it to take effect).
-
-#### Option 2: Docker (Compose or GHCR image)
+### Upgrading
 
 ```bash
-cd ASEC
-git pull
-docker compose build asec asec-runner
-docker compose --profile build-only build asec-worker asec-egress-proxy
-docker compose up -d asec asec-runner
-docker image prune -f            # optional
-```
-
-The `--profile build-only` build keeps the per-task sandbox images current with the checkout, the
-same as `./update.sh` does; without it a pull that changed `Dockerfile.worker` or
-`Dockerfile.egress-proxy` would leave the running stack on the old images (#900).
-
-If running the prebuilt `ghcr.io/joshsr-ai/aegis-secops-console` container directly, pull the new tag (`docker pull
-ghcr.io/joshsr-ai/aegis-secops-console:latest` or a pinned `:v<version>`) and recreate the container with the same
-`/app/data` and `/app/keys` mounts. If you run the prebuilt Compose stack, the update is:
-
-```bash
-docker compose -f docker-compose.ghcr.yml --profile build-only pull
+docker compose -f docker-compose.ghcr.yml pull
 docker compose -f docker-compose.ghcr.yml up -d
 ```
 
-#### Option 3: prebuilt binaries
-
-Download the new zip, stop the old process, overwrite `asec` and `skills/` (keep `config.json` and
-`data/`), then restart:
-
-```bash
-cp -r <extracted dir>/skills ./ && cp <extracted dir>/asec ./
-./start.sh
-```
-
-#### Option 4: build from source
-
-```bash
-git pull
-cd web && npm ci && npm run build:static && cd ..
-cp -r web/out server/webui/dist
-CGO_ENABLED=0 go build -tags embedui -o asec ./cmd/asec
-# restart ./start.sh
-```
+Take a dump first. The Compose file pins an explicit image tag, so a pull only moves
+what you asked it to move.
 
 ---
 
 ## Development
 
-```bash
-./dev.sh    # backend(:8787) + traffic proxy(:8788) + frontend next dev(:5173) → http://localhost:5173
+```
+cmd/asec                process entry point
+cmd/asec-mcp-server     MCP bridge: exposes a running console to external MCP clients
+cmd/asec-runner         the sandbox runner
+cmd/asec-exec-wrap      the per-execution wrapper
+config/                 configuration resolution
+db/                     persistence, schema and migrations
+agent/                  LLM roles, tools, budgets
+server/                 HTTP API, orchestration, approval gate
+traffic/                the recording proxy
+web/                    the Next.js frontend
+extension/              the browser extension for capturing authenticated sessions
+skills/                 reusable playbooks
+docs/                   architecture, operations, sandbox, traffic and tooling notes
 ```
 
-- Backend: `go run ./cmd/asec` (without `-tags embedui`, the frontend is not embedded)
-- Frontend: `cd web && npm run dev` (`/api` is reverse-proxied to the backend, with hot reload)
-- Tests: `go test ./...`
-- Reproduce the fast CI checks locally: `./scripts/verify.sh` (add `--full` for `-race` and the static web build; add `--security` for `govulncheck`)
-- Security scan: install `govulncheck` and run `./scripts/verify.sh --security` (CI runs this on every push and pull request)
-- Mock preview (no backend): `cd web && NEXT_PUBLIC_MOCK=1 npm run dev`
+Useful documents in this tree:
+
+| Document | What it covers |
+|---|---|
+| `docs/ARCHITECTURE.md` | The code-level map, the execution flow and the trust boundaries. |
+| `docs/OPS.md` | Startup, configuration precedence, backup, key rotation, diagnostics. |
+| `docs/SANDBOX.md` | The worker sandbox, the egress proxy and traffic capture of worker commands. |
+| `docs/traffic-rewrite-rules.md` | The traffic rewrite engine. |
+| `docs/LANDLOCK.md` | The worker filesystem policy. |
+| `SECURITY.md` | The security policy: agent process isolation, trusted inputs, disclosure. |
 
 ---
 
-## Architecture
+## Responsible use
 
-ASEC is an **LLM multi-agent-driven autonomous penetration testing system**: a Go monolithic
-backend (with the Next.js UI embedded) + PostgreSQL. Agent capabilities come from the
-[`norma`](https://github.com/Autumn-27/norma) SDK (`agentcore` / `tool` / `permission` / `harness` /
-`memory` / `transcript`). At its core is the **dual-graph architecture**, plus two autonomy
-mechanisms: **process-level information exchange between workers** and the **planner's multi-round
-shared todolist**.
+ASEC automates the mechanical parts of a security assessment. It can reach the systems
+you point it at, with the credentials you give it, under the scope you declare.
 
-```mermaid
-flowchart TB
-  subgraph FE["Frontend Next.js (go:embed embedded single binary)"]
-    UI["Dashboard · Tasks · Assets · Coverage graph · Traffic · Workspace · System settings"]
-  end
-  subgraph SRV["server (Go net/http)"]
-    API["REST /api/*  JWT auth  SSE"]
-    ENG["engine scheduling loop"]
-    MGR["Manager  task/engine/store lifecycle"]
-  end
-  subgraph AG["agent (norma SDK)"]
-    GO["goals  goal decomposition + scope extraction"]
-    PL["planner  the planner (sole intent generator)"]
-    WK["worker  executor ×N"]
-    MA["mainagent  human-in-the-loop"]
-  end
-  subgraph DB["PostgreSQL"]
-    AGRAPH["Asset graph  assets / companies / task_scope"]
-    EGRAPH["Exploration graph  exploration_nodes / anchors / activity"]
-  end
-  subgraph SUB["Supporting subsystems"]
-    PROXY["Traffic recording proxy  MITM + CA tracing"]
-    GUARD["guard / intercept  tool approval gate"]
-    ENR["enrich  DNS / HTTP async enrichment"]
-    EXT["MCP · skills · memory · report"]
-  end
-
-  UI -->|HTTP| API
-  API --> MGR --> ENG
-  ENG --> PL
-  ENG --> WK
-  API --> MA
-  API --> GO
-  PL --> DB
-  WK --> DB
-  MA --> DB
-  GO --> DB
-  WK -->|"Bash / HTTP fully traced"| PROXY
-  WK --> GUARD
-  WK --> ENR
-  PL -.-> EXT
-  WK -.-> EXT
-  MA -.-> EXT
-```
-
-| Layer | Responsibility |
-| --- | --- |
-| **Frontend** | Next.js static export embedded via `go:embed`; tasks, assets, exploration and coverage graphs, traffic, human-in-the-loop chat |
-| **server** | `net/http` routing, JWT auth, SSE; `Manager` owns tasks, engines and DB stores |
-| **engine** | One `plannerLoop` + N worker goroutines per task; intent claiming, timeout/pause/drain |
-| **agent** | goals / planner / worker / mainagent; `ToolSet` exposes the dual graphs as LLM tools |
-| **db** | PostgreSQL persistence (pgx); embedded schema and numbered migrations applied at startup |
-| **Supporting** | Recording MITM proxy, approval gate, async enrichment, MCP/skills/memory/report |
-
-For the code-level map (execution flow, trust boundaries, decisions) see
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); for startup, configuration precedence,
-backup and key rotation see [docs/OPS.md](docs/OPS.md).
+- Only use it on systems you own or have explicit, written authorisation to assess.
+- Keep the scope narrow and explicit; the scope model is the control that keeps an
+  assessment inside its mandate.
+- Treat the model endpoint and the traffic capture store as sensitive: both hold
+  material that an attacker would want.
+- `SECURITY.md` describes the trusted-input and scope enforcement in detail, and how to
+  report a problem in the product itself.
 
 ---
 
-## Security
+## Licence and lineage
 
-Please report vulnerabilities privately through GitHub Security Advisories; see
-[SECURITY.md](SECURITY.md).
+ASEC is distributed under the **GNU Affero General Public License, version 3**. The
+`LICENSE` file is the licence text, unchanged.
 
-Operational security properties:
+This is a **modified version** of an earlier AGPL-3.0 project. The complete lineage
+record — the upstream project, the upstream repository, the exact commit this tree is
+based on, every sanitisation rule that was applied, the branch model, and the
+determinism proof for the rewrite — is in **[UPSTREAM.md](UPSTREAM.md)**.
 
-- **Secrets at rest**: LLM keys/proxies/gateway headers, MCP environment, task credentials, notification config,
-  the chat bot token,
-  search keys, proxies, custom-tool execution specs, capture-proxy rewrite rules and traffic
-  evidence snapshots are encrypted
-  with AES-256-GCM using `keys/secret.key` (or `ASEC_SECRET_KEY`). ASEC refuses to start when
-  encrypted data exists and no usable key is available.
-- **First-run claim**: `/setup` requires a one-time token printed at startup; the UI binds to
-  `127.0.0.1` by default.
-- **Login protection**: 10 attempts per minute per client IP, with `ASEC_TRUSTED_PROXIES` for
-  correct client attribution behind a reverse proxy.
-- **Untrusted tool output**: framed as data for every agent by default (prompt-injection boundary).
-- **Release integrity**: SHA-256 sums, CycloneDX SBOM and GitHub build provenance attestations for
-  release archives.
-
----
-
-## About this project
-
-This repository is the actively maintained community continuation of ASEC, originally by [Autumn-27](https://github.com/Autumn-27). It diverges from the original with its own features and fixes, tracked in [CHANGELOG.md](CHANGELOG.md), under the same AGPL-3.0 license. The original repository is no longer public, so the link points to the author profile.
-
----
-
-## References and prior art
-
-- [Cairn](https://github.com/oritera/Cairn)
-- Approval-details UI inspired by [AegisHook](https://github.com/RuoJi6/AegisHook)
-
----
-
-## License and disclaimer
-
-### Open source license
-
-This project is licensed under the **GNU Affero General Public License v3.0 (AGPL-3.0)**; see the
-[LICENSE](LICENSE) file for the full terms.
-
-Anyone may use, modify and distribute this project, but **derivative works must also be open-sourced
-under AGPL-3.0**; in particular, **if you modify this project and provide it to users over a
-network (for example as an online service), you must make the corresponding complete source code
-available to those users**.
-
-> **Important**: the open source license does not restrict how the software is used. The usage
-> restrictions and disclaimer below are additional terms from the maintainers.
-
-**ASEC is an offensive-security tool. Use it only against systems you own, or that you are
-explicitly authorized to test (your own lab, your organization's assets, or a bug bounty /
-vulnerability disclosure program's targets within its published scope and rules of engagement).
-Any use without authorization violates these terms.**
-
-### Permitted use
-
-- Read, learn and study this project's source code;
-- Run it against systems you own or in isolated lab environments;
-- Run it against authorized bug bounty / vulnerability disclosure targets, within their published
-  scope and rules of engagement;
-- Academic research and code review.
-
-### Prohibited actions
-
-- Scanning, probing, exploiting or attacking any website, online service or networked system
-  without the explicit authorization of its owner;
-- Testing outside a program's published scope, or in violation of its rules of engagement;
-- Illegal intrusion, data theft, extortion, denial of service, or any destructive or criminal
-  activity;
-- Any use that violates the laws and regulations of your country or region.
-
-### Compliance responsibility
-
-Users must comply with all laws and regulations of their country or region regarding cybersecurity,
-data protection and computer crime. **All legal liability and consequences arising from the use of
-this tool are borne by the user.**
-
-### Disclaimer
-
-This project is provided "as is", without any express or implied warranty. The authors and
-contributors are not liable for any direct or indirect loss, data loss, system damage or legal
-dispute caused by the use of this tool (whether used properly or not). **Downloading, installing or
-using this project means you have read, understood and agreed to all of the above terms.**
-
-## Container Sandbox (`ASEC_SANDBOX=required` default)
-
-> **Breaking change:** `ASEC_SANDBOX` defaults to `required`. Agent commands
-> (`Bash`, shell, custom command/script tools) execute inside disposable per-task
-> `asec-worker` containers via `asec-runner` rather than on the panel container.
-> If `asec-runner` is unavailable, ASEC refuses to start tasks and pauses
-> running tasks with no local fallback. To explicitly opt out for local
-> development, set `ASEC_SANDBOX=off` (logs a loud startup banner and writes
-> `sandbox=off` into each task's event log).
-
-The runner, worker and proxy services are part of `docker-compose.yml` and the
-GHCR compose file. `install.sh` and `update.sh` generate `ASEC_RUNNER_TOKEN` and
-build the three images:
-
-```bash
-./install.sh          # first install
-./update.sh           # existing checkout
-```
-
-Manual, from a source checkout:
-
-```bash
-# Set ASEC_RUNNER_TOKEN in .env once: paste after ASEC_RUNNER_TOKEN= what the
-# next command prints. Compose runs no command it finds in .env.
-openssl rand -hex 32
-docker compose build asec asec-runner
-docker compose --profile build-only build asec-worker asec-egress-proxy
-docker compose up -d
-```
-
-A `.env` line such as `ASEC_RUNNER_TOKEN=$(openssl rand -hex 32)` would make those
-very characters the token, the same on every installation. The panel and
-`asec-runner` refuse to start with a token that holds `$(` or `${`.
-
-From the published images:
-
-```bash
-# ASEC_RUNNER_TOKEN must be set in .env.
-docker compose -f docker-compose.ghcr.yml --profile build-only pull
-docker compose -f docker-compose.ghcr.yml up -d
-```
-
-`docker-compose.sandbox.yml` remains as a compatibility overlay for existing
-commands; it is no longer required.
-
-See [`docs/SANDBOX.md`](docs/SANDBOX.md) for the runner API, per-task internal
-network, HTTP/SOCKS5 egress allowlist proxy, and security boundary.
+Per the AGPL, the modification record is kept in the commit history and in the
+sanitiser tooling that produced this tree.

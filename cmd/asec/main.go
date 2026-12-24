@@ -73,17 +73,17 @@ var version = "dev"
 var revision = ""
 
 const banner = `
-    _    ____ _____ _______  __
-   / \  |  _ \_   _| ____\ \/ /
-  / _ \ | |_) || | |  _|  \  /
- / ___ \|  _ < | | | |___ /  \
-/_/   \_\_| \_\|_| |_____/_/\_\
+    _    ____  _____ ____
+   / \  / ___|| ____/ ___|
+  / _ \ \___ \|  _|| |
+ / ___ \ ___) | |__| |___
+/_/   \_\____/|_____\____|
 `
 
 // printBanner writes the startup banner + version/runtime info to stdout.
 func printBanner(addr string) {
 	fmt.Print(banner)
-	fmt.Println(clihelp.T("  AI autonomous penetration testing system", "  Sistem pengujian penetrasi otonom berbasis AI"))
+	fmt.Println(clihelp.T("  Agentic vulnerability management and security posture console", "  Konsol manajemen kerentanan dan postur keamanan berbasis agen"))
 	fmt.Printf(clihelp.T("  version %s  ·  %s/%s  ·  %s  ·  listening on %s\n\n", "  versi %s  ·  %s/%s  ·  %s  ·  mendengarkan pada %s\n\n"),
 		version, runtime.GOOS, runtime.GOARCH, runtime.Version(), addr)
 }
