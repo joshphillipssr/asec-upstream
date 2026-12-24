@@ -72,11 +72,18 @@ export SANITISER_RULES_FILE="$RULES"
 #     never fire in our repositories.
 # The verbatim upstream tree, those files included, is preserved byte-exactly on
 # the mirror's main branch, which is a plain mirror of upstream.
+#
+# They are removed with the filename callback, which returns None for them:
+# filter-repo takes a None filename as "drop this file from this commit", so
+# they leave every commit in the rewritten history and not just the tip. A
+# --path/--invert-paths filter does the same thing but also deletes the
+# rewritten ref, leaving nothing to publish.
 git filter-repo --force --refs refs/heads/main \
   --replace-text "$RULES" \
-  --path .github/workflows --invert-paths \
   --blob-callback "$BLOB_CALLBACK" \
-  --filename-callback 'if filename is None: return None; return filename.replace(b"ARTEX", b"ASEC").replace(b"Artex", b"Asec").replace(b"artex", b"asec")' \
+  --filename-callback 'if filename is None: return None
+if filename.startswith(b".github/workflows/"): return None
+return filename.replace(b"ARTEX", b"ASEC").replace(b"Artex", b"Asec").replace(b"artex", b"asec")' \
   --message-callback 'msg = message; msg = msg.replace(b"ARTEX", b"ASEC").replace(b"Artex", b"Asec").replace(b"artex", b"asec"); return msg'
 REWRITTEN_TIP=$(git rev-parse refs/heads/main)
 echo "[sanitise] rewritten tip: $REWRITTEN_TIP"
