@@ -32,5 +32,13 @@ jobs:
         with:
           path: tooling
           ref: sanitiser
+      - name: Install git-filter-repo
+        run: |
+          # The hosted runner image does not ship git-filter-repo, and the
+          # rewrite is the whole point of this job: without it the script dies
+          # with "git: 'filter-repo' is not a git command".
+          python3 -m pip install --quiet --upgrade --user git-filter-repo
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          git filter-repo --version
       - name: Rewrite and publish
         run: tooling/sanitise.sh
