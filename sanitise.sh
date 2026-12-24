@@ -15,7 +15,16 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 # Absolute: the script cd's into the mirror before invoking filter-repo,
 # and filter-repo resolves a relative rules path against its own cwd.
-RULES="$(cd "$(dirname "$0")" && pwd)/sanitiser-rules.txt"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+RULES="$SCRIPT_DIR/sanitiser-rules.txt"
+# The sibling tooling is addressed the same way: absolute, derived from this
+# script's own directory. The scheduled workflow checks the `sanitiser` branch
+# out into `tooling/` and runs `tooling/sanitise.sh`, so every path below is
+# resolved against that checkout and never against the current working
+# directory (the script cd's into the mirror clone).
+TEMPLATES_DIR="$SCRIPT_DIR/templates"
+STRICT_GATE="$SCRIPT_DIR/strict-gate.py"
+BLOB_CALLBACK="$SCRIPT_DIR/blob-callback.py"
 TOKEN="${GITHUB_TOKEN:?}"
 REMOTE="https://x-access-token:${TOKEN}@github.com/${REPO}.git"
 
@@ -36,10 +45,77 @@ echo "[sanitise] rewriting history"
 # prunes empty commits differently depending on which other refs exist, so the
 # rewritten shas of the shared prefix change between runs and the chain stops
 # fast-forwarding. Pinning the ref set makes the transform reproducible.
+#
+# The blob-callback closes the binary-blob blind spot of --replace-text:
+# filter-repo applies --replace-text ONLY to blobs with no NUL byte in their
+# first 8 KiB (git_filter_repo.py, RepoFilter._tweak_blob), so the three
+# historical CHANGELOG.md blobs that hold one kept the upstream product name
+# verbatim through the whole rewrite. The callback re-applies the SAME rules
+# file to exactly those blobs and leaves every other blob byte-identical.
+#
+# The callback reads the rules from SANITISER_RULES_FILE, so that variable MUST
+# be EXPORTED - merely assigning it is not enough, and an unexported variable
+# makes the callback abort the rewrite with exit 2 instead of rewriting nothing.
+export SANITISER_RULES_FILE="$RULES"
 git filter-repo --force --refs refs/heads/main \
   --replace-text "$RULES" \
+  --blob-callback "$BLOB_CALLBACK" \
   --filename-callback 'return filename.replace(b"ARTEX", b"ASEC").replace(b"Artex", b"Asec").replace(b"artex", b"asec")' \
   --message-callback 'msg = message; msg = msg.replace(b"ARTEX", b"ASEC").replace(b"Artex", b"Asec").replace(b"artex", b"asec"); return msg'
+REWRITTEN_TIP=$(git rev-parse refs/heads/main)
+echo "[sanitise] rewritten tip: $REWRITTEN_TIP"
+
+# ---------------------------------------------------------------------------
+# TEMPLATE STAMPING -- AFTER the filter-repo rewrite, BEFORE the residual
+# verification and the publish/promote steps.
+#
+# The fork's README.md, UPSTREAM.md and the startup banner are stamped from
+# templates that live beside this script, so the next upstream sync cannot
+# clobber the rebrand back to the upstream wording. The stamp is a pure
+# function of (rewritten tree, template bytes): no timestamp and no other
+# run-varying data enters the commit. The commit metadata is DERIVED FROM the
+# rewritten upstream tip (author and committer name/email/date taken from that
+# commit), never from the wall clock, so two independent runs produce an
+# identical tip SHA. The message is token-free because the residual gate
+# scans commit messages.
+# ---------------------------------------------------------------------------
+echo "[sanitise] stamping fork templates (README.md, UPSTREAM.md, banner art)"
+STAMP_TREE="$WORK/tree"
+mkdir -p "$STAMP_TREE"
+git archive refs/heads/main | tar -x -C "$STAMP_TREE"
+
+# The banner art, by structure: the stamper locates the `const banner = ` raw
+# string and the single product line that follows it. It fails closed unless
+# it finds exactly one of each.
+python3 "$TEMPLATES_DIR/stamp-banner.py" "$STAMP_TREE" "$TEMPLATES_DIR/banner-art.txt"
+
+# The whole-file templates.
+install -m 0644 "$TEMPLATES_DIR/README.md" "$STAMP_TREE/README.md"
+install -m 0644 "$TEMPLATES_DIR/UPSTREAM.md" "$STAMP_TREE/UPSTREAM.md"
+
+# Index plumbing (the rewrite is a bare clone: there is no work tree).
+export GIT_INDEX_FILE="$WORK/index"
+git read-tree refs/heads/main
+for p in README.md UPSTREAM.md cmd/asec/main.go; do
+  blob=$(git hash-object -w --no-filters "$STAMP_TREE/$p")
+  git update-index --add --cacheinfo "100644,$blob,$p"
+done
+STAMPED_TREE=$(git write-tree)
+unset GIT_INDEX_FILE
+
+# Commit metadata derived from the rewritten upstream tip (never wall clock).
+export GIT_AUTHOR_NAME="$(git show -s --format=%an "$REWRITTEN_TIP")"
+export GIT_AUTHOR_EMAIL="$(git show -s --format=%ae "$REWRITTEN_TIP")"
+export GIT_AUTHOR_DATE="$(git show -s --format=%ad --date=raw "$REWRITTEN_TIP")"
+export GIT_COMMITTER_NAME="$(git show -s --format=%cn "$REWRITTEN_TIP")"
+export GIT_COMMITTER_EMAIL="$(git show -s --format=%ce "$REWRITTEN_TIP")"
+export GIT_COMMITTER_DATE="$(git show -s --format=%cd --date=raw "$REWRITTEN_TIP")"
+STAMPED_TIP=$(git commit-tree "$STAMPED_TREE" -p "$REWRITTEN_TIP" \
+  -m "Stamp fork documentation and banner templates")
+unset GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_AUTHOR_DATE \
+      GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL GIT_COMMITTER_DATE
+git update-ref refs/heads/main "$STAMPED_TIP"
+echo "[sanitise] stamped tip: $STAMPED_TIP"
 
 # Capture whole words, not the bare token: `git grep -o` emits only the match,
 # so a 'cleartext' guard cannot discriminate. The lowercase token is a
@@ -52,7 +128,20 @@ RESIDUAL_MSGS=$(git log --format=%B refs/heads/main | grep -ic artex || true)
 MODULE=$(git show refs/heads/main:go.mod | head -1)
 echo "[sanitise] residual tree=$RESIDUAL_TREE paths=$RESIDUAL_PATHS messages=$RESIDUAL_MSGS"
 echo "[sanitise] module: $MODULE"
-if [ "$RESIDUAL_TREE" -ne 0 ] || [ "$RESIDUAL_PATHS" -ne 0 ] || [ "$RESIDUAL_MSGS" -ne 0 ]; then
+
+# The stamped UPSTREAM.md is the AGPL-3.0 lineage record. AGPL requires a
+# modified version to carry prominent notice that it was changed, so that file
+# legitimately names the upstream project. It is exempted at EXACTLY the root
+# path UPSTREAM.md and nowhere else. The token set is UNCHANGED (the same
+# '[a-z]*artex[a-z]*' expression and the same cleartext-family exclusion), no
+# object class is skipped, and the count above is still printed un-scoped for
+# transparency.
+RESIDUAL_TREE_EXEMPT=$(git grep -I -o -iE '[a-z]*artex[a-z]*' refs/heads/main -- \
+                        ':(top,exclude)UPSTREAM.md' 2>/dev/null \
+                 | sed 's/.*://' | grep -ivE 'cleartext' | wc -l || true)
+echo "[sanitise] residual tree (excluding the exempt root path UPSTREAM.md)=$RESIDUAL_TREE_EXEMPT"
+
+if [ "$RESIDUAL_TREE_EXEMPT" -ne 0 ] || [ "$RESIDUAL_PATHS" -ne 0 ] || [ "$RESIDUAL_MSGS" -ne 0 ]; then
   echo "[sanitise] REFUSING TO PUBLISH: residual token found" >&2; exit 1
 fi
 case "$MODULE" in
@@ -60,9 +149,19 @@ case "$MODULE" in
   *) echo "[sanitise] REFUSING TO PUBLISH: module path not rewritten" >&2; exit 1 ;;
 esac
 
+# Strict gate over ALL reachable objects: every reachable blob, every
+# reachable tree (so every path name ever used) and every reachable commit
+# (message plus author/committer metadata). The tip-level greps above cannot
+# see a historical blob that filter-repo classified as binary, so this gate
+# is what proves the published tree carries zero upstream tokens. It fails
+# closed with a non-zero exit.
+echo "[sanitise] strict all-reachable-objects residual gate"
+python3 "$STRICT_GATE" refs/heads/main UPSTREAM.md
+
+SANITIZED_TIP=$(git rev-parse refs/heads/main)
+
 echo "[sanitise] publishing sanitized"
 git push --force --quiet "$REMOTE" refs/heads/main:refs/heads/sanitized
-SANITIZED_TIP=$(git rev-parse refs/heads/main)
 
 echo "[sanitise] promoting sanitized -> downstream (fast-forward only)"
 if git ls-remote --exit-code "$REMOTE" refs/heads/downstream >/dev/null 2>&1; then
@@ -86,6 +185,9 @@ fi
 
 DOWNSTREAM_COUNT=$(git ls-remote "$REMOTE" refs/heads/downstream | cut -f1)
 echo "[sanitise] upstream commits:      $UPSTREAM_COUNT"
+echo "[sanitise] rewritten tip:         $REWRITTEN_TIP"
+echo "[sanitise] stamped tip:           $STAMPED_TIP"
+echo "[sanitise] sanitised tip:         $SANITIZED_TIP"
 echo "[sanitise] sanitised commits:     $(git rev-list --count "$SANITIZED_TIP")"
 echo "[sanitise] pending sanitisation:  $((UPSTREAM_COUNT - $(git rev-list --count "$SANITIZED_TIP")))"
 echo "[sanitise] downstream tip:        $DOWNSTREAM_COUNT"
