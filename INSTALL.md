@@ -1,5 +1,7 @@
 # Install ASEC
 
+[English](INSTALL.md) · [Bahasa Indonesia](INSTALL.id.md) · [日本語](INSTALL.ja.md) · [Русский](INSTALL.ru.md)
+
 ASEC is self-hosted. The supported setup is Docker Compose, which starts ASEC and PostgreSQL
 together. You need an LLM API key for exploration, but the console starts without one and you can
 add it later in the UI.
