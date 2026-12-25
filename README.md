@@ -677,6 +677,8 @@ runtime supports it.
 `ASEC_LLM_PROVIDER` (`anthropic | openai | openai-responses | ollama | bedrock-gateway`), `ASEC_LLM_MODEL`,
 `ASEC_LLM_BASE_URL`, `ASEC_LLM_PROXY`. The model list and the connection test only reach public addresses; to test a local server, add its exact `host:port` to `ASEC_LLM_PRIVATE_ENDPOINTS` (comma-separated, for example `host.docker.internal:11434`). On a self-hosted model, see [docs/local-models.md](docs/local-models.md) for the four settings that decide whether a task can finish by proof.
 
+See [LLM data retention](docs/llm-data-retention.md) for what ASEC stores and how to remove it.
+
 **Base URL gotcha**: for the Anthropic format, enter the host **without** `/v1` (for example
 `https://api.anthropic.com`); ASEC appends `/v1/messages`. OpenAI-format providers append
 `/chat/completions` (or `/responses` for `openai-responses`), so their base **does** end in `/v1`
