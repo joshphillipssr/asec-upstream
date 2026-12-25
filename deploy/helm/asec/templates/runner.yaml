@@ -188,6 +188,12 @@ spec:
             - name: ASEC_KUBE_RUNTIME_CLASS
               value: {{ . | quote }}
             {{- end }}
+            {{- if .Values.panel.recordingProxy.enabled }}
+            - name: ASEC_CAPTURE_UPSTREAM
+              value: {{ printf "%s-panel:8788" $full | quote }}
+            - name: ASEC_KUBE_CAPTURE_LABELS
+              value: {{ printf "app.kubernetes.io/name=%s,app.kubernetes.io/instance=%s,app.kubernetes.io/component=panel" .Chart.Name .Release.Name | quote }}
+            {{- end }}
             {{- if include "asec.pinToNode" . }}
             - name: ASEC_KUBE_PIN_NODE
               valueFrom:
