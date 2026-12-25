@@ -143,6 +143,10 @@ services:
       ASEC_CONTEXT_TELEMETRY: ${ASEC_CONTEXT_TELEMETRY:-}
       ASEC_PAUSED_SANDBOX_IDLE_WAIT: ${ASEC_PAUSED_SANDBOX_IDLE_WAIT:-}
       ASEC_RSI_LESSONS: ${ASEC_RSI_LESSONS:-}
+      # Tool projection: send workers and planners only the tools closest to their intent (empty = off), and how
+      # many besides the essential ones (empty = 12). See docs/OPS.md.
+      ASEC_TOOL_RAG: ${ASEC_TOOL_RAG:-}
+      ASEC_TOOL_RAG_TOPK: ${ASEC_TOOL_RAG_TOPK:-}
       # Shortest planner heartbeat a task may ask for, in seconds (default 600, at least 60).
       ASEC_MIN_PLAN_HEARTBEAT_S: ${ASEC_MIN_PLAN_HEARTBEAT_S:-}
       # Opt-in shared browser with live view and operator take-over (Function -> Browser),
