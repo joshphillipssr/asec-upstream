@@ -90,6 +90,11 @@ services:
       ASEC_LLM_API_KEY: ${ASEC_LLM_API_KEY:-}
       ASEC_LLM_CUSTOM_HEADERS: ${ASEC_LLM_CUSTOM_HEADERS:-}
       ASEC_LLM_PROXY: ${ASEC_LLM_PROXY:-}
+      # LLM stall-protection timeouts (empty = code defaults 5m header / 3m idle;
+      # REQUEST_TIMEOUT, when set, replaces both). See .env.example.
+      ASEC_LLM_REQUEST_TIMEOUT: ${ASEC_LLM_REQUEST_TIMEOUT:-}
+      ASEC_LLM_RESPONSE_HEADER_TIMEOUT: ${ASEC_LLM_RESPONSE_HEADER_TIMEOUT:-}
+      ASEC_LLM_STREAM_IDLE_TIMEOUT: ${ASEC_LLM_STREAM_IDLE_TIMEOUT:-}
       # Exact host:port list the model-list fetch may reach on private addresses (e.g. host.docker.internal:11434 for Ollama).
       ASEC_LLM_PRIVATE_ENDPOINTS: ${ASEC_LLM_PRIVATE_ENDPOINTS:-}
       ASEC_NOTIFY_PRIVATE_ENDPOINTS: ${ASEC_NOTIFY_PRIVATE_ENDPOINTS:-}
@@ -114,9 +119,30 @@ services:
       ASEC_TARGET_BACKOFF: ${ASEC_TARGET_BACKOFF:-}
       # "Not found" answers in a row that mark a sterile path sweep (default 400; off to disable).
       ASEC_NOT_FOUND_STORM: ${ASEC_NOT_FOUND_STORM:-}
+      # Polling/failure-loop guards and Bash tool hints (empty = code defaults;
+      # see .env.example). Without these lines a .env setting is silently ignored.
+      ASEC_ANTIPOLL_REPEAT: ${ASEC_ANTIPOLL_REPEAT:-}
+      ASEC_ANTIPOLL_EXTRA_RESPONSE_HASH: ${ASEC_ANTIPOLL_EXTRA_RESPONSE_HASH:-}
+      ASEC_ANTIPOLL_EXTRA_TOOLS: ${ASEC_ANTIPOLL_EXTRA_TOOLS:-}
+      ASEC_ANTIPOLL_READ_TOOLS: ${ASEC_ANTIPOLL_READ_TOOLS:-}
+      ASEC_ANTIPOLL_WAIT_TOOLS: ${ASEC_ANTIPOLL_WAIT_TOOLS:-}
+      ASEC_ANTIPOLL_MUTATE_TOOLS: ${ASEC_ANTIPOLL_MUTATE_TOOLS:-}
+      ASEC_FAILLOOP_REPEAT: ${ASEC_FAILLOOP_REPEAT:-}
+      ASEC_BASH_PREEMPT_REPEAT: ${ASEC_BASH_PREEMPT_REPEAT:-}
+      # DNS-enrichment resolvers (empty = /etc/resolv.conf, off = disabled),
+      # per-call context-size telemetry (empty = on; 0/false/off/no disables),
+      # paused-sandbox idle grace (empty = 30m) and RSI lessons mode
+      # (empty/off default; shadow|inject). See .env.example.
+      ASEC_DNS_RESOLVERS: ${ASEC_DNS_RESOLVERS:-}
+      ASEC_CONTEXT_TELEMETRY: ${ASEC_CONTEXT_TELEMETRY:-}
+      ASEC_PAUSED_SANDBOX_IDLE_WAIT: ${ASEC_PAUSED_SANDBOX_IDLE_WAIT:-}
+      ASEC_RSI_LESSONS: ${ASEC_RSI_LESSONS:-}
       # Opt-in shared browser with live view and operator take-over (Function -> Browser),
       # for CAPTCHAs, 2FA and interactive logins. Default off; see README.
       ASEC_SHARED_BROWSER: ${ASEC_SHARED_BROWSER:-}
+      # Headed shared browser for interactive login; also needs a DISPLAY
+      # reachable from the panel (host start or an X-socket override).
+      ASEC_BROWSER_HEADED: ${ASEC_BROWSER_HEADED:-}
       ASEC_SHARED_BROWSER_LOCK_TIMEOUT: ${ASEC_SHARED_BROWSER_LOCK_TIMEOUT:-}
       # Hierarchical run budgets: unset or 0 = unlimited (no change). See README.
       ASEC_TASK_BUDGET_TOKENS: ${ASEC_TASK_BUDGET_TOKENS:-}
