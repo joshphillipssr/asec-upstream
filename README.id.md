@@ -630,7 +630,7 @@ memeriksa versi Node di awal.
 
 ```bash
 cd web && npm ci && npm run build:static && cd ..
-cp -r web/out server/webui/dist
+rm -rf server/webui/dist && mkdir -p server/webui && cp -r web/out server/webui/dist
 CGO_ENABLED=0 go build -tags embedui -o asec ./cmd/asec
 ./start.sh
 ```
@@ -1132,7 +1132,7 @@ cp -r <extracted dir>/skills ./ && cp <extracted dir>/asec ./
 ```bash
 git pull
 cd web && npm ci && npm run build:static && cd ..
-cp -r web/out server/webui/dist
+rm -rf server/webui/dist && mkdir -p server/webui && cp -r web/out server/webui/dist
 CGO_ENABLED=0 go build -tags embedui -o asec ./cmd/asec
 # restart ./start.sh
 ```
