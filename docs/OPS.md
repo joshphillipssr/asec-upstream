@@ -46,6 +46,7 @@ boundary and trusted proxies. No password or token value is ever logged there.
 | Secret encryption key | `ASEC_SECRET_KEY` → `<key dir>/secret.key` → newly generated key file | `db.InitSecrets` |
 | Noise profile | `ASEC_NOISE_PROFILE` (`off` default; `quiet`, `balanced`, `aggressive`), also settable in UI | `egress.ProfileFromEnv` |
 | Untrusted-output boundary | on by default; `ASEC_UNTRUSTED_BOUNDARY=0\|false\|off\|no` disables it | `agent/untrusted_boundary.go` |
+| Persistent Python of the workers (`py_exec`) | on by default; `ASEC_PY_EXEC=0\|false\|off\|no` removes the tool; the **Tools** page of the panel (`PUT /api/tools/py_exec`) can also switch it off or take it from the worker, the only agent that can have it | `agent/py_exec.go` |
 | Trusted proxies for login rate limit | `ASEC_TRUSTED_PROXIES` (comma-separated IPs/CIDRs; empty trusts none) | `server.ParseTrustedProxies` |
 | Target user agent | `ASEC_TARGET_USER_AGENT` (applied by non-`off` noise profiles) | `egress.ProfileByName` |
 | Target backoff | on by default with traffic capture; `ASEC_TARGET_BACKOFF=0\|false\|off\|no` disables it | `egress.NewBackoff` |
