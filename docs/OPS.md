@@ -50,6 +50,7 @@ boundary and trusted proxies. No password or token value is ever logged there.
 | Target user agent | `ASEC_TARGET_USER_AGENT` (applied by non-`off` noise profiles) | `egress.ProfileByName` |
 | Target backoff | on by default with traffic capture; `ASEC_TARGET_BACKOFF=0\|false\|off\|no` disables it | `egress.NewBackoff` |
 | Not-found storm | `ASEC_NOT_FOUND_STORM` (`400` default; `0` or `off` disables it) | `traffic.NotFoundStorm` |
+| Planner heartbeat floor | `ASEC_MIN_PLAN_HEARTBEAT_S` (`600` default, at least `60`): the shortest `plan_heartbeat_seconds` a task gets. A task that sets none keeps 600 | `db.MinPlanHeartbeatSeconds` |
 | Budgets | `ASEC_TASK_BUDGET_TOKENS` / `_TURNS`, `ASEC_INTENT_BUDGET_TOKENS` / `_TURNS` | `agent/budget.go` |
 | World model sidecar | `ASEC_JEPA_MODE` (`off` default; `shadow`, `active`; any other value is a startup error), `ASEC_JEPA_URL` and `ASEC_JEPA_TOKEN` (required unless `off`; a token holding `$(` or `${` is a startup error), `ASEC_JEPA_TIMEOUT` (`25ms`, `1ms` to `1s`), `ASEC_JEPA_TAU_SURPRISE` (`1`) / `ASEC_JEPA_TAU_UNCERTAIN` (`0.5`); see `docs/jepa.md` | `jepa.FromEnv` |
 | World model transition archive | `ASEC_JEPA_RECORD` (`false` default; `true` appends to `<data dir>/jepa/transitions-YYYYMMDD.jsonl`, in every mode including `off` when set explicitly) | `jepa.FromEnv` |

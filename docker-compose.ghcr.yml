@@ -139,6 +139,8 @@ services:
       ASEC_CONTEXT_TELEMETRY: ${ASEC_CONTEXT_TELEMETRY:-}
       ASEC_PAUSED_SANDBOX_IDLE_WAIT: ${ASEC_PAUSED_SANDBOX_IDLE_WAIT:-}
       ASEC_RSI_LESSONS: ${ASEC_RSI_LESSONS:-}
+      # Shortest planner heartbeat a task may ask for, in seconds (default 600, at least 60).
+      ASEC_MIN_PLAN_HEARTBEAT_S: ${ASEC_MIN_PLAN_HEARTBEAT_S:-}
       # Opt-in shared browser with live view and operator take-over (Function -> Browser),
       # for CAPTCHAs, 2FA and interactive logins. Default off; see README.
       ASEC_SHARED_BROWSER: ${ASEC_SHARED_BROWSER:-}
