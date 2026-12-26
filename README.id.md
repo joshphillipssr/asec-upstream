@@ -10,6 +10,7 @@ Keamanan ofensif multi-agent yang di-host sendiri. Planner mengeksplorasi, worke
 dan setiap temuan tetap terikat pada aset dan lalu lintas HTTP yang membuktikannya.
 
 [![Release](https://badgen.net/github/release/BaaRai/ASEC?label=release&color=6b34db)](https://github.com/JoshSr-AI/aegis-secops-console/releases)
+[![Downloads](https://img.shields.io/github/downloads/BaaRai/ASEC/total?color=6b34db)](https://github.com/JoshSr-AI/aegis-secops-console/releases)
 [![License](https://img.shields.io/github/license/BaaRai/ASEC?color=6b34db)](LICENSE)
 [![X](web/public/x-badge.svg)](https://x.com/racem_m3lm)
 [![CI](https://github.com/JoshSr-AI/aegis-secops-console/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/JoshSr-AI/aegis-secops-console/actions/workflows/ci.yml)
