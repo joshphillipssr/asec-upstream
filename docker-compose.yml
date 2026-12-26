@@ -145,6 +145,8 @@ services:
       # many besides the essential ones (empty = 12). See docs/OPS.md.
       ASEC_TOOL_RAG: ${ASEC_TOOL_RAG:-}
       ASEC_TOOL_RAG_TOPK: ${ASEC_TOOL_RAG_TOPK:-}
+      # Send workers the specialised built-in tools by name only, to be loaded when needed (empty = off). See docs/OPS.md.
+      ASEC_DEFERRED_BUILTIN_TOOLS: ${ASEC_DEFERRED_BUILTIN_TOOLS:-}
       # Shortest planner heartbeat a task may ask for, in seconds (default 600, at least 60).
       ASEC_MIN_PLAN_HEARTBEAT_S: ${ASEC_MIN_PLAN_HEARTBEAT_S:-}
       # Opt-in shared browser with live view and operator take-over (Function -> Browser),
