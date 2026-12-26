@@ -132,7 +132,9 @@ services:
       ASEC_FAILLOOP_REPEAT: ${ASEC_FAILLOOP_REPEAT:-}
       ASEC_BASH_PREEMPT_REPEAT: ${ASEC_BASH_PREEMPT_REPEAT:-}
       # Stall escalation: LLM profile (id or name) for workers after that many finished intents in
-      # a row without a verified fact, capability or finding (empty = off; default 2). See .env.example.
+      # a row on a target host without a verified fact, capability or finding, and for a planning
+      # round after as many without progress, at most 2 when they queued no work (empty = off;
+      # default 2). See .env.example.
       ASEC_ESCALATION_LLM_PROFILE: ${ASEC_ESCALATION_LLM_PROFILE:-}
       ASEC_ESCALATION_AFTER_STALLS: ${ASEC_ESCALATION_AFTER_STALLS:-}
       # DNS-enrichment resolvers (empty = /etc/resolv.conf, off = disabled),
