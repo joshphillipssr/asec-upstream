@@ -7,6 +7,10 @@
 #               may be reset because the rewrite changes every commit SHA. This
 #               is the single published branch and the org fork consumes it.
 #
+# The two publishes are independent: each is attempted even when the other one
+# is refused, and the job fails if either was refused. A refusal on one branch
+# must never freeze the other one.
+#
 # Never builds, tests, dispatches or executes upstream source. It rewrites text
 # and pushes. Compilation validation happens in the consumer fork's CI.
 set -euo pipefail
@@ -29,6 +33,16 @@ STRICT_GATE="$SCRIPT_DIR/strict-gate.py"
 BLOB_CALLBACK="$SCRIPT_DIR/blob-callback.py"
 TOKEN="${GITHUB_TOKEN:?}"
 REMOTE="https://x-access-token:${TOKEN}@github.com/${REPO}.git"
+# refs/heads/main is upstream verbatim, upstream's .github/workflows/* files
+# included, and GitHub refuses a push that writes a workflow file without the
+# workflows scope. The workflow's own token never has that scope: 'workflows'
+# is not a value the workflow 'permissions:' mapping accepts (the workflow
+# parser rejects it), and a token without the scope is refused with
+# "refusing to allow a GitHub App to create or update workflow ...". The main
+# publish therefore uses PUBLISH_TOKEN, the credential that has the scope, and
+# falls back to the workflow's own token when the repository carries none.
+MAIN_TOKEN="${PUBLISH_TOKEN:-$TOKEN}"
+MAIN_REMOTE="https://x-access-token:${MAIN_TOKEN}@github.com/${REPO}.git"
 
 
 echo "[sanitise] cloning upstream"
@@ -183,6 +197,76 @@ python3 "$STRICT_GATE" refs/heads/main UPSTREAM.md
 
 PUBLISHED_TIP=$(git rev-parse refs/heads/main)
 
+# Classify a refused push and say what to do about it. The causes need
+# different fixes and the remote's message names only one of them, so the
+# earlier single-line "publish refused" sent the reader to the wrong place.
+report_push_refusal() {
+  local branch="$1" log="$2" intent="$3"
+  echo "[sanitise] $branch publish REFUSED: $intent was rejected by the remote" >&2
+  if grep -qi "cannot force-push" "$log"; then
+    echo "[sanitise]   cause: a repository rule forbids a non-fast-forward push to refs/heads/$branch." >&2
+    echo "[sanitise]   The rewrite changes every commit SHA, so the published tip is never a descendant" >&2
+    echo "[sanitise]   of the previous one: the publish of downstream is a reset, and the lease is what" >&2
+    echo "[sanitise]   makes that safe. A 'non_fast_forward' rule therefore blocks the sanitiser itself." >&2
+    echo "[sanitise]   fix: the ruleset covering refs/heads/$branch must not carry the 'non_fast_forward'" >&2
+    echo "[sanitise]   rule. Keep 'deletion' on that branch, and keep 'deletion' + 'non_fast_forward' on" >&2
+    echo "[sanitise]   refs/heads/main, where the mirror is fast-forward only." >&2
+  elif grep -qi "non-fast-forward" "$log"; then
+    echo "[sanitise]   cause: the push was not a fast-forward. refs/heads/$branch is not an ancestor of" >&2
+    echo "[sanitise]   upstream, so the mirror cannot be fast-forwarded onto it and is never reset." >&2
+  elif grep -qi "stale info" "$log"; then
+    echo "[sanitise]   cause: the lease is stale - refs/heads/$branch moved after this run fetched it." >&2
+    echo "[sanitise]   Nothing was pushed. Re-run the workflow: it fetches the new value and retries." >&2
+  elif grep -qi "refusing to allow a GitHub App to create or update workflow" "$log"; then
+    echo "[sanitise]   cause: the credential may not write .github/workflows/* files." >&2
+    echo "[sanitise]   refs/heads/main is upstream verbatim and carries upstream's workflow files, so its" >&2
+    echo "[sanitise]   publish needs a credential with the workflows scope. The workflow's own token never" >&2
+    echo "[sanitise]   has that scope - 'workflows' is not a value the workflow 'permissions:' mapping" >&2
+    echo "[sanitise]   accepts - so the repository must carry the PUBLISH_TOKEN secret." >&2
+  elif grep -qi "permission to .* denied" "$log"; then
+    echo "[sanitise]   cause: the credential has no write permission on $REPO." >&2
+  else
+    echo "[sanitise]   cause: unclassified refusal; the remote said:" >&2
+  fi
+  sed -e 's/^remote: //' -e 's/^/[sanitise]   /' "$log" >&2
+}
+
+# ---------------------------------------------------------------------------
+# PUBLICATION
+#
+# Two independent publishes, each attempted even when the other one is
+# refused, so a refusal on one branch cannot freeze the other. The job still
+# fails when either publish was refused: the refusal must be visible.
+#
+#   main        upstream, verbatim, fast-forward only. It carries upstream's
+#               .github/workflows/* files, so the push needs a credential that
+#               may write workflow files (MAIN_TOKEN above).
+#   downstream  the rewritten and stamped upstream. The rewrite changes every
+#               commit SHA, so the branch can only be advanced by a reset, and
+#               the lease is what makes that safe. It carries no workflow
+#               files - the rewrite excludes them - so the workflow's own
+#               token can publish it.
+# ---------------------------------------------------------------------------
+MAIN_REFUSED=0
+DOWNSTREAM_REFUSED=0
+
+echo "[sanitise] syncing upstream -> main (fast-forward only)"
+if git ls-remote --exit-code "$REMOTE" refs/heads/main >/dev/null 2>&1; then
+  if git push --quiet "$MAIN_REMOTE" "$UPSTREAM_TIP:refs/heads/main" 2>"$WORK/main-push.log"; then
+    echo "[sanitise] main synced"
+  else
+    MAIN_REFUSED=1
+    report_push_refusal main "$WORK/main-push.log" "a fast-forward of upstream"
+  fi
+else
+  if git push --quiet "$MAIN_REMOTE" "$UPSTREAM_TIP:refs/heads/main" 2>"$WORK/main-push.log"; then
+    echo "[sanitise] main created"
+  else
+    MAIN_REFUSED=1
+    report_push_refusal main "$WORK/main-push.log" "the creation of main"
+  fi
+fi
+
 echo "[sanitise] publishing downstream"
 # The rewrite changes every commit SHA, so the published tip is never a
 # descendant of the previous one: this branch can only be advanced by a reset,
@@ -193,18 +277,11 @@ echo "[sanitise] publishing downstream"
 # cannot find the remote-tracking ref it would otherwise use and refuses the
 # push with "stale info".
 DOWNSTREAM_OLD=$(git rev-parse --verify --quiet refs/remotes/target/downstream || echo "")
-git push --force-with-lease="refs/heads/downstream:$DOWNSTREAM_OLD" --quiet "$REMOTE" "$PUBLISHED_TIP:refs/heads/downstream" \
-  || { echo "[sanitise] downstream publish refused (lease or branch protection); not advancing it" >&2; exit 1; }
-echo "[sanitise] downstream published at $PUBLISHED_TIP"
-
-echo "[sanitise] syncing upstream -> main (fast-forward only)"
-if git ls-remote --exit-code "$REMOTE" refs/heads/main >/dev/null 2>&1; then
-  git push --quiet "$REMOTE" "$UPSTREAM_TIP:refs/heads/main" 2>/dev/null \
-    || { echo "[sanitise] main is not a fast-forward of upstream; refusing to reset it" >&2; exit 1; }
-  echo "[sanitise] main synced"
+if git push --force-with-lease="refs/heads/downstream:$DOWNSTREAM_OLD" --quiet "$REMOTE" "$PUBLISHED_TIP:refs/heads/downstream" 2>"$WORK/downstream-push.log"; then
+  echo "[sanitise] downstream published at $PUBLISHED_TIP"
 else
-  git push --quiet "$REMOTE" "$UPSTREAM_TIP:refs/heads/main"
-  echo "[sanitise] main created"
+  DOWNSTREAM_REFUSED=1
+  report_push_refusal downstream "$WORK/downstream-push.log" "a lease-protected reset"
 fi
 
 DOWNSTREAM_COUNT=$(git ls-remote "$REMOTE" refs/heads/downstream | cut -f1)
@@ -215,3 +292,8 @@ echo "[sanitise] published tip:         $PUBLISHED_TIP"
 echo "[sanitise] published commits:     $(git rev-list --count "$PUBLISHED_TIP")"
 echo "[sanitise] pending sanitisation:  $((UPSTREAM_COUNT - $(git rev-list --count "$PUBLISHED_TIP")))"
 echo "[sanitise] downstream tip:        $DOWNSTREAM_COUNT"
+
+if [ "$MAIN_REFUSED" -ne 0 ] || [ "$DOWNSTREAM_REFUSED" -ne 0 ]; then
+  echo "[sanitise] REFUSING TO COMPLETE: at least one publish was refused; see the diagnosis above" >&2
+  exit 1
+fi
