@@ -198,6 +198,7 @@ services:
       ASEC_SANDBOX: ${ASEC_SANDBOX:-required}
       ASEC_STATEFUL_GUARD: ${ASEC_STATEFUL_GUARD:-on}
       ASEC_STATEFUL_LEASE_TTL_S: ${ASEC_STATEFUL_LEASE_TTL_S:-}
+      ASEC_PUCT_SCHEDULER: ${ASEC_PUCT_SCHEDULER:-on}
       # Opt-in tmux-backed interactive PTY sessions inside worker containers (off by default).
       # Note: container isolation, egress proxy, and target gate remain active, but Bash-only
       # argv rules and the built-in "Pipe into a shell" rule do not inspect shell_send input.
