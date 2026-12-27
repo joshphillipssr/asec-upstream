@@ -12,7 +12,7 @@ It is a **tool**, not a product. The product lives in
 | Branch | Content | Contract |
 |---|---|---|
 | `main` | upstream **verbatim** | fast-forward only. Fast-forwarding it is the whole point: `git rev-parse main` equals `git rev-parse BaaRai/ARTEX:main` |
-| `downstream` | the rewritten and stamped upstream | machine-owned, published by this script with an explicit lease after the strict gate passes. **This is the single published branch, and this is what the fork consumes** |
+| `downstream` | the rewritten and stamped upstream | machine-owned, published by this script with an explicit lease after the strict gate passes. The rewrite changes every commit SHA, so this branch is **reset under the lease** on every run, not fast-forwarded. **This is the single published branch, and this is what the fork consumes** |
 | `sanitiser` | this branch: the workflow, the rules, the script | default branch, because GitHub only runs scheduled workflows from the default branch |
 
 ```
@@ -36,8 +36,14 @@ Actions tab:
 2. rewrite the history — the product name becomes the short form, everywhere,
    in file contents, in file and directory names, and in commit messages;
 3. **verify, and refuse to publish if anything survives**;
-4. publish `downstream` with an explicit lease;
-5. sync upstream → `main`, fast-forward only.
+4. sync upstream → `main`, fast-forward only;
+5. publish `downstream` with an explicit lease.
+
+Steps 4 and 5 are **independent**: each is attempted even when the other one is
+refused, and the job fails if either was refused. The order matters — `main` is
+synced first, so a refusal on `downstream` cannot freeze the verbatim mirror.
+(Before this was true, a single refused publish of `downstream` aborted the run
+before the `main` sync, and `main` silently stopped tracking upstream.)
 
 The sanitised output excludes upstream's `.github/workflows` - upstream's own CI
 and image-release definitions, which are not part of the product source. GitHub
@@ -63,8 +69,13 @@ the rewritten tree is an ordinary branch tip.
   depending on the whole ref set, so the chain stops fast-forwarding. Pinning
   the ref set makes it reproducible — two independent clones produce the
   identical tip.
-- **`downstream` is fast-forward only.** If it ever needs a reset, that is a
-  deliberate, one-time decision, not something the workflow will do for you.
+- **`downstream` is reset on every run, under a lease.** The rewrite changes
+  every commit SHA, so the published tip is never a descendant of the previous
+  one: the only way to advance that branch is a reset. The script pins the
+  exact old value with `--force-with-lease`, so it can only move from the state
+  it just fetched — nothing else. A repository rule that forbids
+  non-fast-forward pushes therefore blocks the sanitiser itself, not a
+  stranger.
 - **The lowercase name is a substring of an ordinary English word.** The
   rewrite uses a negative lookbehind so `cleartext` and its relatives are left
   untouched — renaming them would be semantically wrong and would collide with
@@ -80,6 +91,50 @@ disable the sanitiser.
 
 **The workflow owns the upstream sync.** There is no need to press that button,
 and pressing it does harm.
+
+## Repository rules and credentials
+
+The two published branches need **different** repository rules, because they
+are advanced in **different** ways.
+
+| Branch | How it is advanced | Rules that must be allowed |
+|---|---|---|
+| `main` | fast-forward only, upstream verbatim | `deletion` and `non_fast_forward` both enforced |
+| `downstream` | lease-protected reset (non-fast-forward) | `deletion` enforced, **`non_fast_forward` must not be** |
+
+One ruleset covering both branches cannot express this: a `non_fast_forward`
+rule that protects `main` also blocks the sanitiser on `downstream`, and the
+publish fails with
+
+```
+remote: error: GH013: Repository rule violations found for refs/heads/downstream.
+remote: - Cannot force-push to this branch
+```
+
+Use two rulesets — one scoped to `refs/heads/main` with `deletion` +
+`non_fast_forward`, one scoped to `refs/heads/downstream` with `deletion`
+only. `deletion` on `downstream` still prevents anyone from removing the
+published branch.
+
+The publish of `downstream` uses the workflow's own token: the sanitised tree
+carries **no** workflow files, so it needs nothing beyond `contents`.
+
+The publish of `main` uses `PUBLISH_TOKEN`. `main` is upstream verbatim,
+upstream's `.github/workflows/*` files included, and GitHub refuses a push that
+writes a workflow file without the **workflows scope**:
+
+```
+remote: ! [remote rejected] ... (refusing to allow a GitHub App to create or
+update workflow `.github/workflows/ci.yml` without `workflows` permission)
+```
+
+That scope cannot be granted to the workflow's own token: `workflows` is not a
+value the workflow `permissions:` mapping accepts, and the workflow parser
+rejects it outright ("Unexpected value 'workflows'"). The repository therefore
+carries `PUBLISH_TOKEN`, a credential that may write workflow files. When that
+secret is absent the script falls back to the workflow's own token, and the
+`main` publish fails with exactly the message above the first time upstream
+changes a workflow file.
 
 ## Ownership
 

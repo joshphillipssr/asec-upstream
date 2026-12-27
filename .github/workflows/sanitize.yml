@@ -3,10 +3,12 @@ on:
   schedule:
     - cron: "17 5 * * *"
   workflow_dispatch:
-# The rewritten history contains upstream's .github/workflows/* files, and
-# GitHub refuses a push that creates or updates a workflow file without the
-# workflows permission - for the workflow's own GITHUB_TOKEN as much as for a
-# PAT.
+# The published tree carries no workflow files - the rewrite excludes
+# upstream's - so the publish of downstream needs no more than contents.
+# The main branch is upstream verbatim and does carry them, and it is pushed
+# with PUBLISH_TOKEN: GitHub refuses a push that writes a workflow file
+# without the workflows scope, and 'workflows' is not a value this mapping
+# accepts, so the scope cannot be granted to the workflow's own token here.
 permissions:
   contents: write
 concurrency:
@@ -15,11 +17,9 @@ concurrency:
 jobs:
   sanitize:
     runs-on: ubuntu-latest
-    # The rewritten history contains upstream's .github/workflows/* files, and
-    # GitHub refuses a push that creates or updates a workflow file without this
-    # permission - for the workflow's own GITHUB_TOKEN as much as for a PAT.
-    # The workflows permission is only accepted at job level, not in the
-    # workflow-level block above.
+    # See the workflow-level comment above: the job needs contents for the
+    # publish of downstream, and the main publish needs a credential with the
+    # workflows scope, which this mapping cannot express.
     permissions:
       contents: write
     env:
@@ -30,6 +30,13 @@ jobs:
       # refuses a GITHUB_TOKEN that creates or updates a workflow file, and
       # this push does neither.
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # refs/heads/main is upstream verbatim, upstream's workflow files
+      # included, so its publish needs a credential that may write workflow
+      # files. The workflow's own token cannot have that scope - 'workflows'
+      # is not a value the workflow 'permissions:' mapping accepts - so the
+      # repository carries PUBLISH_TOKEN for it. When the secret is absent the
+      # script falls back to the workflow's own token and says so.
+      PUBLISH_TOKEN: ${{ secrets.PUBLISH_TOKEN }}
     steps:
       - name: Checkout sanitiser tooling
         uses: actions/checkout@v4
