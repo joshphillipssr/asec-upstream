@@ -1,6 +1,6 @@
 # ASEC MCP Stdio Server (`asec-mcp-server`)
 
-`cmd/asec-mcp-server` exposes a running ASEC instance over the Model Context Protocol (MCP) JSON-RPC 2.0 stdio transport so external MCP clients and IDEs can inspect tasks, coverage, findings, egress posture, and reports, or start tasks and finding retests via ASEC's authenticated HTTP API.
+`cmd/asec-mcp-server` exposes a running ASEC instance over the Model Context Protocol (MCP) JSON-RPC 2.0 stdio transport so external MCP clients and IDEs can inspect companies, tasks, coverage, findings, egress posture, and reports, or start tasks and finding retests via ASEC's authenticated HTTP API.
 
 ## Build
 
@@ -17,15 +17,15 @@ go build -trimpath -o asec-mcp-server ./cmd/asec-mcp-server
 
 ## Security Boundaries
 
-- **No approval bypass**: target-gate and command-intercept approvals remain human-only in the ASEC Web UI and are intentionally not exposed as MCP tools.
+- **No approval-decision tools and Turbo off by default**: `asec-mcp-server` does not expose target-gate or command-intercept decision endpoints. `asec_create_task` explicitly sends `"turbo": false` unless the caller passes `turbo: true`, so target-gate prompts, command intercepts, and agent-discovered scope additions stay pending for an operator in the Web UI by default. Linking `company_ids` through the operator-authenticated `POST /api/tasks` API enables `target_gate` and records the operator-linked company scope; passing `turbo: true` opts in to Turbo auto-acceptance for non-`HumanOnly` approval requests and auto-promotion of in-scope agent-discovered scope additions.
 - **No redirect following**: HTTP redirects are refused so Bearer tokens cannot leak to another origin.
-- **Strict argument validation**: `task_id` and `finding_id` must be positive integers before constructing API paths; `asec_list_finding_retests`, `asec_list_active_retests`, and `asec_set_finding_status` require a JSON object, enforce exact case-sensitive field names without duplicates, and reject unknown arguments and trailing JSON before sending a request (`asec_set_finding_status` also validates `status` against the exact server triage enum).
-- **Bounded payloads**: JSON-RPC input lines are capped at 1 MiB and HTTP responses at 512 KiB (`asec_list_finding_retests` and `asec_list_active_retests` return `isError: true` if a response exceeds 512 KiB rather than returning truncated JSON).
+- **Strict argument validation**: `task_id`, `finding_id`, `company_id`, and each entry in `company_ids` (at most 32 unique IDs) must be positive integers before constructing API requests; `asec_list_companies`, `asec_list_tasks`, `asec_create_task`, `asec_list_finding_retests`, `asec_list_active_retests`, and `asec_set_finding_status` require a JSON object, enforce exact case-sensitive field names without duplicates, and reject unknown arguments and trailing JSON before sending a request (`asec_set_finding_status` also validates `status` against the exact server triage enum).
+- **Bounded payloads**: JSON-RPC input lines are capped at 1 MiB and HTTP responses at 512 KiB (`asec_list_companies`, `asec_list_finding_retests`, and `asec_list_active_retests` return `isError: true` if a response exceeds 512 KiB rather than returning truncated JSON).
 
 ## Available Tools
 
-- Read-only: `asec_health`, `asec_list_tasks`, `asec_get_task`, `asec_list_findings`, `asec_get_task_coverage`, `asec_get_task_frontier`, `asec_get_task_egress`, `asec_get_task_report`, `asec_list_finding_retests`, `asec_list_active_retests`
-- Operator actions: `asec_create_task`, `asec_start_finding_retest`, `asec_set_finding_status`
+- Read-only: `asec_health`, `asec_list_companies`, `asec_list_tasks` (optional `company_id` filter), `asec_get_task`, `asec_list_findings`, `asec_get_task_coverage`, `asec_get_task_frontier`, `asec_get_task_egress`, `asec_get_task_report`, `asec_list_finding_retests`, `asec_list_active_retests`
+- Operator actions: `asec_create_task` (supports optional `company_ids` and `turbo`, defaulting to `turbo: false`), `asec_start_finding_retest`, `asec_set_finding_status`
 
 ### Finding Retests (`asec_list_finding_retests`, `asec_list_active_retests`)
 
