@@ -223,6 +223,11 @@ report_push_refusal() {
     echo "[sanitise]   publish needs a credential with the workflows scope. The workflow's own token never" >&2
     echo "[sanitise]   has that scope - 'workflows' is not a value the workflow 'permissions:' mapping" >&2
     echo "[sanitise]   accepts - so the repository must carry the PUBLISH_TOKEN secret." >&2
+  elif grep -qiE "invalid username or token|authentication failed|bad credentials" "$log"; then
+    echo "[sanitise]   cause: the credential is invalid or expired." >&2
+    echo "[sanitise]   The repository secret must hold a current token; a revoked or expired one fails" >&2
+    echo "[sanitise]   exactly this way, and the workflow's own token cannot stand in for it when the" >&2
+    echo "[sanitise]   publish has to write a workflow file." >&2
   elif grep -qi "permission to .* denied" "$log"; then
     echo "[sanitise]   cause: the credential has no write permission on $REPO." >&2
   else
@@ -252,19 +257,26 @@ DOWNSTREAM_REFUSED=0
 
 echo "[sanitise] syncing upstream -> main (fast-forward only)"
 if git ls-remote --exit-code "$REMOTE" refs/heads/main >/dev/null 2>&1; then
-  if git push --quiet "$MAIN_REMOTE" "$UPSTREAM_TIP:refs/heads/main" 2>"$WORK/main-push.log"; then
-    echo "[sanitise] main synced"
+  MAIN_INTENT="a fast-forward of upstream"
+else
+  MAIN_INTENT="the creation of main"
+fi
+if git push --quiet "$MAIN_REMOTE" "$UPSTREAM_TIP:refs/heads/main" 2>"$WORK/main-push.log"; then
+  echo "[sanitise] main synced"
+elif [ "$MAIN_TOKEN" != "$TOKEN" ] && grep -qiE "invalid username or token|authentication failed|bad credentials" "$WORK/main-push.log"; then
+  # PUBLISH_TOKEN is invalid or expired. The workflow's own token can still
+  # carry the mirror whenever the upstream range touches no workflow file, so
+  # the mirror does not have to wait for a refreshed secret to track upstream.
+  echo "[sanitise] PUBLISH_TOKEN is invalid or expired; retrying the main publish with the workflow's own token" >&2
+  if git push --quiet "$REMOTE" "$UPSTREAM_TIP:refs/heads/main" 2>"$WORK/main-push.log"; then
+    echo "[sanitise] main synced with the workflow's own token (PUBLISH_TOKEN is unusable)"
   else
     MAIN_REFUSED=1
-    report_push_refusal main "$WORK/main-push.log" "a fast-forward of upstream"
+    report_push_refusal main "$WORK/main-push.log" "$MAIN_INTENT"
   fi
 else
-  if git push --quiet "$MAIN_REMOTE" "$UPSTREAM_TIP:refs/heads/main" 2>"$WORK/main-push.log"; then
-    echo "[sanitise] main created"
-  else
-    MAIN_REFUSED=1
-    report_push_refusal main "$WORK/main-push.log" "the creation of main"
-  fi
+  MAIN_REFUSED=1
+  report_push_refusal main "$WORK/main-push.log" "$MAIN_INTENT"
 fi
 
 echo "[sanitise] publishing downstream"
